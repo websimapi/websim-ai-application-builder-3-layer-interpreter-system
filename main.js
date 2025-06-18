@@ -860,24 +860,17 @@ class AIApplicationBuilder {
 
             const iframeDoc = previewFrame.contentWindow.document;
 
-            // Use html2canvas to capture the content of the iframe's body
-            const canvas = await html2canvas(iframeDoc.body, {
-                width: 800,
-                height: 600,
+            // Use html2canvas to capture the content of the iframe's entire documentElement (<html>)
+            const canvas = await html2canvas(iframeDoc.documentElement, {
                 scale: 1,
                 useCORS: true, // Important for external resources if any
                 allowTaint: true,
                 logging: false, // Turn off verbose logging from html2canvas
                 onclone: (clonedDoc) => {
-                    // This is where we can copy styles from the head of the original iframe doc to the cloned doc
-                    const originalHead = iframeDoc.head;
-                    const clonedHead = clonedDoc.head;
-                    
-                    // Copy all style-related elements. blob iframe src contains styles in the body so we check head and body
-                    const styleElements = iframeDoc.querySelectorAll('style, link[rel="stylesheet"]');
-                    styleElements.forEach(el => {
-                        clonedHead.appendChild(el.cloneNode(true));
-                    });
+                    // Since we are capturing the documentElement, we no longer need to manually copy styles.
+                    // The cloned document should already have the head and styles.
+                    // This can be used for debugging if needed.
+                    console.log('html2canvas onclone event fired.');
                 }
             });
             
