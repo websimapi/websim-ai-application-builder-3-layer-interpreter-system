@@ -1,3 +1,5 @@
+import html2canvas from 'html2canvas';
+
 class AIApplicationBuilder {
     constructor() {
         this.currentProject = null;
@@ -560,103 +562,59 @@ class AIApplicationBuilder {
     async capturePreviewScreenshot() {
         try {
             const previewFrame = document.getElementById('previewFrame');
-            if (!previewFrame.contentDocument && !previewFrame.contentWindow) {
-                return null;
+            
+            // Ensure the iframe and its content are accessible
+            if (!previewFrame.contentWindow || !previewFrame.contentWindow.document.body || !previewFrame.contentWindow.document.head) {
+                console.warn('Preview frame content not accessible for screenshot.');
+                return this.createFallbackScreenshot('Preview Not Ready');
             }
 
-            // Create a canvas to capture the iframe content
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            
-            // Set canvas dimensions
-            canvas.width = 800;
-            canvas.height = 600;
-            
-            try {
-                // Try to access iframe content (may fail due to CORS)
-                const iframeDoc = previewFrame.contentDocument || previewFrame.contentWindow.document;
-                const iframeBody = iframeDoc.body;
-                
-                if (iframeBody) {
-                    // Use html2canvas-like approach to capture the iframe content
-                    const rect = previewFrame.getBoundingClientRect();
+            const iframeDoc = previewFrame.contentWindow.document;
+
+            // Use html2canvas to capture the content of the iframe's body
+            const canvas = await html2canvas(iframeDoc.body, {
+                width: 800,
+                height: 600,
+                scale: 1,
+                useCORS: true, // Important for external resources if any
+                allowTaint: true,
+                logging: false, // Turn off verbose logging from html2canvas
+                onclone: (clonedDoc) => {
+                    // This is where we can copy styles from the head of the original iframe doc to the cloned doc
+                    const originalHead = iframeDoc.head;
+                    const clonedHead = clonedDoc.head;
                     
-                    // Create a temporary div to clone the iframe content
-                    const tempDiv = document.createElement('div');
-                    tempDiv.innerHTML = iframeBody.innerHTML;
-                    tempDiv.style.cssText = `
-                        position: fixed;
-                        top: -9999px;
-                        left: -9999px;
-                        width: 800px;
-                        height: 600px;
-                        background: white;
-                        overflow: hidden;
-                    `;
-                    
-                    // Copy styles from iframe
-                    const iframeStyles = iframeDoc.head.innerHTML;
-                    if (iframeStyles) {
-                        const styleEl = document.createElement('div');
-                        styleEl.innerHTML = `<style>${iframeStyles}</style>`;
-                        tempDiv.appendChild(styleEl);
-                    }
-                    
-                    document.body.appendChild(tempDiv);
-                    
-                    // Use html2canvas or similar to capture
-                    // For now, we'll use a simpler approach with canvas drawing
-                    ctx.fillStyle = 'white';
-                    ctx.fillRect(0, 0, 800, 600);
-                    ctx.fillStyle = '#333';
-                    ctx.font = '16px Arial';
-                    ctx.fillText('Preview Content', 20, 40);
-                    
-                    // Clean up
-                    document.body.removeChild(tempDiv);
-                    
-                    // Convert canvas to data URL
-                    const dataUrl = canvas.toDataURL('image/png');
-                    return dataUrl;
+                    // Copy all style-related elements. blob iframe src contains styles in the body so we check head and body
+                    const styleElements = iframeDoc.querySelectorAll('style, link[rel="stylesheet"]');
+                    styleElements.forEach(el => {
+                        clonedHead.appendChild(el.cloneNode(true));
+                    });
                 }
-            } catch (corsError) {
-                // If CORS prevents access, capture the iframe as a placeholder
-                ctx.fillStyle = 'white';
-                ctx.fillRect(0, 0, 800, 600);
-                ctx.fillStyle = '#667eea';
-                ctx.font = 'bold 24px Arial';
-                ctx.textAlign = 'center';
-                ctx.fillText('Live Preview', 400, 100);
-                ctx.font = '16px Arial';
-                ctx.fillText('Application Running', 400, 140);
-                
-                // Add a border to simulate the iframe
-                ctx.strokeStyle = '#ddd';
-                ctx.lineWidth = 2;
-                ctx.strokeRect(0, 0, 800, 600);
-                
-                const dataUrl = canvas.toDataURL('image/png');
-                return dataUrl;
-            }
+            });
             
+            return canvas.toDataURL('image/png');
+
         } catch (error) {
-            console.error('Error capturing preview screenshot:', error);
-            
+            console.error('Error capturing preview screenshot with html2canvas:', error);
             // Fallback: create a simple placeholder image
-            const placeholderCanvas = document.createElement('canvas');
-            const placeholderCtx = placeholderCanvas.getContext('2d');
-            placeholderCanvas.width = 800;
-            placeholderCanvas.height = 600;
-            
-            placeholderCtx.fillStyle = '#f5f5f5';
-            placeholderCtx.fillRect(0, 0, 800, 600);
-            placeholderCtx.fillStyle = '#999';
-            placeholderCtx.font = '20px Arial';
-            placeholderCtx.textAlign = 'center';
-            placeholderCtx.fillText('Preview Unavailable', 400, 300);
-            
-            return placeholderCanvas.toDataURL('image/png');
+            return this.createFallbackScreenshot('Preview Capture Failed');
         }
+    }
+
+    createFallbackScreenshot(message) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 800;
+        canvas.height = 600;
+        const ctx = canvas.getContext('2d');
+        
+        ctx.fillStyle = '#f5f5f5';
+        ctx.fillRect(0, 0, 800, 600);
+        ctx.fillStyle = '#999';
+        ctx.font = '20px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(message, 400, 300);
+        
+        return canvas.toDataURL('image/png');
     }
 
     delay(ms) {
@@ -832,26 +790,7 @@ Think about what the final application should look like visually and functionall
                 json: true
             });
             
-            let result;
-            try {
-                result = JSON.parse(completion.content);
-            } catch (parseError) {
-                console.error('Error parsing prompt analysis JSON:', parseError);
-                console.log('Raw response:', completion.content);
-                // Return fallback analysis
-                result = {
-                    projectType: this.detectProjectType(prompt),
-                    features: this.extractFeatures(prompt),
-                    complexity: "medium",
-                    primaryGoal: "Create a functional web application",
-                    targetAudience: "general users",
-                    designStyle: "modern",
-                    technicalRequirements: [],
-                    needsImages: true,
-                    suggestedImages: ["app icon", "background pattern"],
-                    expectedVisualOutcome: "A clean, functional web application"
-                };
-            }
+            const result = JSON.parse(completion.content);
             
             // Add visual expectation logging
             if (result.expectedVisualOutcome) {
@@ -963,24 +902,7 @@ Please analyze the current application state shown in the screenshot and suggest
                 json: true
             });
             
-            let result;
-            try {
-                result = JSON.parse(completion.content);
-            } catch (parseError) {
-                console.error('Error parsing state analysis JSON:', parseError);
-                console.log('Raw response:', completion.content);
-                // Return fallback analysis
-                result = {
-                    status: "Continuing development",
-                    nextFocus: "Improve user interface",
-                    progressLevel: 60,
-                    layersToUpdate: ["css"],
-                    specificImprovements: ["Better styling", "Enhanced interactions"],
-                    needsNewImages: false,
-                    imageRequests: [],
-                    visualFeedback: "Unable to analyze screenshot"
-                };
-            }
+            const result = JSON.parse(completion.content);
             
             return result;
         } catch (error) {
@@ -1041,13 +963,7 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            try {
-                return JSON.parse(completion.content);
-            } catch (parseError) {
-                console.error('Error parsing HTML generation JSON:', parseError);
-                console.log('Raw response:', completion.content);
-                return this.generateFallbackHTML(prompt, promptAnalysis);
-            }
+            return JSON.parse(completion.content);
         } catch (error) {
             console.error('Error generating HTML:', error);
             // Fallback generation
@@ -1075,9 +991,9 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                                 {
                                     tag: 'img',
                                     attributes: { 
-                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3NjRCQTIiLz4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8L3N2Zz4K'
-                                    alt: 'App Icon',
-                                    class: 'app-icon'
+                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CjwvZGl2Ij4KPC9zdmc+'
+                                    },
+                                    selfClosing: true
                                 },
                                 {
                                     tag: 'h1',
@@ -1258,13 +1174,7 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            try {
-                return JSON.parse(completion.content);
-            } catch (parseError) {
-                console.error('Error parsing CSS generation JSON:', parseError);
-                console.log('Raw response:', completion.content);
-                return this.generateFallbackCSS(prompt, htmlJson, promptAnalysis);
-            }
+            return JSON.parse(completion.content);
         } catch (error) {
             console.error('Error generating CSS:', error);
             return this.generateFallbackCSS(prompt, htmlJson, promptAnalysis);
@@ -1521,13 +1431,7 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            try {
-                return JSON.parse(completion.content);
-            } catch (parseError) {
-                console.error('Error parsing JS generation JSON:', parseError);
-                console.log('Raw response:', completion.content);
-                return this.generateFallbackJS(prompt, htmlJson, cssJson, promptAnalysis);
-            }
+            return JSON.parse(completion.content);
         } catch (error) {
             console.error('Error generating JavaScript:', error);
             return this.generateFallbackJS(prompt, htmlJson, cssJson, promptAnalysis);
@@ -1647,30 +1551,7 @@ Focus for this iteration: ${improvement}`
                 json: true
             });
             
-            try {
-                return JSON.parse(completion.content);
-            } catch (parseError) {
-                console.error(`Error parsing ${layer} improvement JSON:`, parseError);
-                console.log('Raw response:', completion.content);
-                // Fallback to original logic if JSON parsing fails
-                const improved = JSON.parse(JSON.stringify(currentStructure));
-                
-                if (layer === 'css' && improved.styles) {
-                    const improvements = {
-                        'transition': 'all 0.3s ease',
-                        'transform': 'scale(1.02)',
-                        'box-shadow': '0 8px 25px rgba(0,0,0,0.1)',
-                        'border-radius': '12px',
-                        'backdrop-filter': 'blur(10px)'
-                    };
-                    
-                    const randomStyle = improved.styles[Math.floor(Math.random() * improved.styles.length)];
-                    const randomProp = Object.keys(improvements)[Math.floor(Math.random() * Object.keys(improvements).length)];
-                    randomStyle.properties[randomProp] = improvements[randomProp];
-                }
-                
-                return improved;
-            }
+            return JSON.parse(completion.content);
         } catch (error) {
             console.error(`Error improving ${layer}:`, error);
             // Fallback to original logic if JSON parsing fails
@@ -1714,9 +1595,6 @@ Focus for this iteration: ${improvement}`
     }
 }
 
-// Initialize the application
-let app;
-
 // Handle sandbox messages
 window.addEventListener('message', function(event) {
     if (event.data.type === 'sandbox-log') {
@@ -1733,4 +1611,5 @@ window.addEventListener('message', function(event) {
 // Initialize when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
     app = new AIApplicationBuilder();
+    window.app = app; // Make it globally accessible for event handlers in HTML
 });
