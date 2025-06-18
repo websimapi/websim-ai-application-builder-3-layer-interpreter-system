@@ -371,6 +371,16 @@ class AIApplicationBuilder {
             if (stateAnalysis.needsNewImages && stateAnalysis.imageRequests && stateAnalysis.imageRequests.length > 0) {
                 this.addAILog(`State analysis requests ${stateAnalysis.imageRequests.length} new image(s). Generating...`);
                 for (const request of stateAnalysis.imageRequests) {
+                    // Check if a similar asset already exists to avoid duplication
+                    const assetExists = Object.keys(this.currentProject.assets || {}).some(name => 
+                        name.toLowerCase().includes(request.substring(0, 15).toLowerCase().replace(/[^a-z0-9]/g,'_'))
+                    );
+
+                    if (assetExists) {
+                        this.addAILog(`Skipping image generation for "${request}" as a similar asset already exists.`);
+                        continue;
+                    }
+
                     try {
                         const imageName = `${request.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 20)}_${Date.now()}.png`;
                         const imageUrl = await this.aiEngine.generateImageAsset(request, true);
@@ -1185,25 +1195,25 @@ What is the next single interaction to perform to test the application?`
                 {
                     role: "system",
                     content: `You are an expert software developer analyzing the state of a web application being built.
-You will be shown the project goals, the project file structure, the last interaction performed, and a screenshot of the result.
+You will be shown project goals, available assets, the last interaction, and a screenshot of the result.
 Your task is to:
-1.  Analyze the visual output in the screenshot.
-2.  Assess if the last interaction produced the expected result.
-3.  Compare the current state to the overall project goals.
-4.  Identify the single most important thing to work on next (the 'nextFocus').
-5.  Decide which code layers ('html', 'css', 'js') need to be updated.
-6.  Request new images if you see broken image icons or placeholders.
+1.  Analyze the visual output in the screenshot. Look for broken image icons or placeholders that should be images.
+2.  Compare the visual state to the project goals.
+3.  Check the list of available assets. If an image is broken or missing, but a suitable one exists in the assets, your 'nextFocus' should be to implement it.
+4.  Only if a required image is missing AND no suitable asset exists, request a NEW one by setting "needsNewImages" to true and describing it in "imageRequests". Do not re-request existing assets.
+5.  Identify the single most important thing to work on next (the 'nextFocus'). This could be fixing a bug, adding a feature, improving styling, or implementing an existing asset.
+6.  Decide which code layers ('html', 'css', 'js') need to be updated to achieve this focus.
 
 Respond with JSON following this schema and no other text:
 {
-  "status": "string (brief assessment of current state, e.g., 'Button click seems to work.')",
-  "nextFocus": "string (what should be improved next, e.g., 'Style the new list item')",
+  "status": "string (brief assessment of current state)",
+  "nextFocus": "string (what to work on next, e.g., 'Implement the logo image' or 'Style the main button')",
   "progressLevel": "number (0-100, how close to goals)",
   "layersToUpdate": ["html" | "css" | "js"],
   "specificImprovements": ["specific things to fix/add"],
-  "needsNewImages": "boolean (if new images would help, especially for broken ones)",
-  "imageRequests": ["descriptions of needed images"],
-  "visualFeedback": "string (what you see in the screenshot and how it relates to the last interaction)"
+  "needsNewImages": "boolean (true ONLY if a new, non-existing image is needed)",
+  "imageRequests": ["descriptions of NEW images needed"],
+  "visualFeedback": "string (what you see in the screenshot, e.g., 'The logo is a broken image icon.')"
 }`
                 },
                 {
@@ -1213,7 +1223,7 @@ Respond with JSON following this schema and no other text:
                             type: "text",
                             text: `**Project Goals:** ${JSON.stringify(promptAnalysis, null, 2)}
 
-**Project File Structure:** ${JSON.stringify(fileStructure, null, 2)}
+**Available Assets:** ${JSON.stringify(this.builder.currentProject.assets || {}, null, 2)}
 
 **Last Interaction Performed:** ${JSON.stringify(interaction, null, 2)}
 
@@ -1928,10 +1938,9 @@ document.getElementById('taskInput').focus();`;
                         role: "system",
                         content: `Improve the ${layer} structure based on the analysis.
 Return the improved JSON structure. Make specific improvements based on the state analysis.
-If you need to add an image, use one from the available assets list.
+If you need to add or fix an image, you MUST use a URL from the 'availableAssets' list provided in the user prompt. Do not invent new image paths or use placeholders. If the correct asset is available, use it to replace broken images or add new ones.
 
-Available image assets: ${JSON.stringify(Object.keys(availableAssets))}
-To use an asset, reference its URL directly: ${JSON.stringify(availableAssets)}`
+Current available assets: ${JSON.stringify(availableAssets)}`
                     },
                     {
                         role: "user",
@@ -1939,7 +1948,8 @@ To use an asset, reference its URL directly: ${JSON.stringify(availableAssets)}`
                         
 Project goals: ${JSON.stringify(promptAnalysis, null, 2)}
 State analysis: ${JSON.stringify(stateAnalysis, null, 2)}
-Focus for this iteration: ${improvement}`
+Focus for this iteration: ${improvement}
+Available assets: ${JSON.stringify(availableAssets, null, 2)}`
                     }
                 ],
                 json: true
