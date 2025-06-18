@@ -260,26 +260,42 @@ class AIApplicationBuilder {
         this.addAILog(`Starting iteration ${iterationNum}...`);
         
         try {
-            // Step 1: Capture current state screenshot with better timing
-            this.updateAIStatus('Capturing current state...', 'Analysis', 10);
-            await this.delay(1500); // Give more time for preview to render
+            // Step 1: Decide on an interaction to test a feature
+            this.updateAIStatus('Planning next test...', 'Analysis', 10);
+            const interactionToPerform = await this.promptInterpreter.decideNextInteraction(
+                this.currentProject.promptAnalysis,
+                this.currentProject.jsonStructures.html
+            );
+
+            // Step 2: Perform the interaction in the preview
+            if (interactionToPerform && interactionToPerform.action !== 'observe') {
+                this.updateAIStatus(`Testing: ${interactionToPerform.action} on ${interactionToPerform.selector}`, 'Interaction', 20);
+                await this.interactWithPreview(interactionToPerform);
+            } else {
+                 this.addAILog('Observing current state without interaction.');
+            }
+            await this.delay(1000); // Wait for any UI changes post-interaction
+
+            // Step 3: Capture the resulting state as a screenshot
+            this.updateAIStatus('Capturing current state...', 'Analysis', 30);
             const currentScreenshot = await this.capturePreviewScreenshot();
             
             if (currentScreenshot) {
-                this.addAILog('Successfully captured current application state screenshot');
+                this.addAILog('Successfully captured application state screenshot post-interaction.');
             } else {
                 this.addAILog('Warning: Could not capture screenshot, proceeding with limited analysis');
             }
             
-            // Step 2: Analyze current state vs project goals
+            // Step 4: Analyze current state vs project goals
             this.updateLayerStatus('prompt', '⚙️');
-            this.updateAIStatus('Analyzing current vs target state...', 'Prompt Analysis', 20);
-            await this.delay(800);
+            this.updateAIStatus('Analyzing test results...', 'Prompt Analysis', 40);
             
             const stateAnalysis = await this.promptInterpreter.analyzeCurrentState(
                 this.currentProject.promptAnalysis,
                 currentScreenshot,
-                this.currentProject.currentScreenshot
+                this.currentProject.currentScreenshot, // previous state
+                this.getFileStructure(), // file structure
+                interactionToPerform // what we just did
             );
             
             this.addAILog(`State analysis: ${stateAnalysis.status}`);
@@ -289,7 +305,7 @@ class AIApplicationBuilder {
             }
             this.updateLayerStatus('prompt', '✅');
 
-            // Step 2.5: Generate any required new images based on analysis
+            // Step 4.5: Generate any required new images based on analysis
             if (stateAnalysis.needsNewImages && stateAnalysis.imageRequests && stateAnalysis.imageRequests.length > 0) {
                 this.addAILog(`State analysis requests ${stateAnalysis.imageRequests.length} new image(s). Generating...`);
                 for (const request of stateAnalysis.imageRequests) {
@@ -307,8 +323,8 @@ class AIApplicationBuilder {
                  this.addAILog('Image generation complete. Incorporating into the update.');
             }
             
-            // Step 3: Choose targeted improvements based on analysis
-            this.updateAIStatus(`${stateAnalysis.nextFocus}...`, 'Updating', 50);
+            // Step 5: Choose targeted improvements based on analysis
+            this.updateAIStatus(`${stateAnalysis.nextFocus}...`, 'Updating', 60);
             
             // Determine which layers need updates based on analysis
             const layersToUpdate = stateAnalysis.layersToUpdate || ['html', 'css', 'js'].filter(() => Math.random() > 0.3);
@@ -331,7 +347,7 @@ class AIApplicationBuilder {
                 this.updateLayerStatus(layer, '✅');
             }
             
-            // Step 4: Regenerate code
+            // Step 6: Regenerate code
             this.updateAIStatus('Regenerating code...', 'Interpreter', 80);
             const generatedCode = this.interpreter.interpretAll(
                 this.currentProject.jsonStructures.html,
@@ -342,7 +358,7 @@ class AIApplicationBuilder {
             this.displayGeneratedCode(generatedCode);
             this.updatePreview(generatedCode);
             
-            // Step 5: Update current screenshot for next iteration
+            // Step 7: Update current screenshot for next iteration
             await this.delay(2000); // Wait longer for new preview to render
             this.currentProject.currentScreenshot = currentScreenshot;
             
@@ -355,6 +371,7 @@ class AIApplicationBuilder {
             
         } catch (error) {
             this.addAILog(`Error in iteration ${iterationNum}: ${error.message}`);
+            console.error(error);
         } finally {
             this.isBuilding = false;
         }
@@ -440,15 +457,35 @@ class AIApplicationBuilder {
             return;
         }
         
+        this.updateFileStructure();
+        const fileStructureData = this.getFileStructure();
         fileTree.innerHTML = `
-            <div>📁 ${this.currentProject.id}/</div>
-            <div style="margin-left: 20px;">📄 index.html</div>
-            <div style="margin-left: 20px;">📄 styles.css</div>
-            <div style="margin-left: 20px;">📄 script.js</div>
-            <div style="margin-left: 20px;">📄 structure.json</div>
-            <div style="margin-left: 20px;">📁 versions/</div>
-            <div style="margin-left: 40px;">📄 v${this.currentProject.iterations || 1}.zip</div>
+            <div>📁 ${fileStructureData.root || 'project'}/</div>
+            ${fileStructureData.files.map(f => `<div style="margin-left: 20px;">📄 ${f}</div>`).join('')}
+            ${Object.keys(fileStructureData.directories).map(d => `
+                <div style="margin-left: 20px;">📁 ${d}/</div>
+                ${fileStructureData.directories[d].map(f => `<div style="margin-left: 40px;">📄 ${f}</div>`).join('')}
+            `).join('')}
         `;
+    }
+
+    getFileStructure() {
+        if (!this.currentProject) {
+            return { root: '', files: [], directories: {} };
+        }
+        return {
+            root: `${this.currentProject.id}`,
+            files: [
+                'index.html',
+                'styles.css',
+                'script.js',
+                'structure.json'
+            ],
+            directories: {
+                'versions': [`v${this.currentProject.iterations || 1}.zip`],
+                'assets': Object.keys(this.currentProject.assets || {})
+            }
+        };
     }
 
     updateVersionHistory() {
@@ -585,6 +622,62 @@ class AIApplicationBuilder {
         const savedProjects = this.fileSystem.loadProjects();
         if (savedProjects.length > 0) {
             this.addAILog(`Found ${savedProjects.length} saved project(s)`);
+        }
+    }
+
+    async interactWithPreview(interaction) {
+        if (!interaction || interaction.action === 'observe') {
+            this.addAILog('Observing current state without interaction.');
+            return true;
+        }
+    
+        const { action, selector, value } = interaction;
+        this.addAILog(`Attempting interaction: ${action} on "${selector}"`);
+    
+        const previewFrame = document.getElementById('previewFrame');
+        if (!previewFrame.contentWindow || !previewFrame.contentWindow.document) {
+            this.addAILog('Preview content not ready for interaction.');
+            return false;
+        }
+    
+        const doc = previewFrame.contentWindow.document;
+        const element = doc.querySelector(selector);
+    
+        if (!element) {
+            this.addAILog(`Interaction failed: Element with selector "${selector}" not found.`);
+            return false;
+        }
+    
+        try {
+            switch (action) {
+                case 'click':
+                    element.click();
+                    break;
+                case 'type':
+                    element.value = value;
+                    element.dispatchEvent(new Event('input', { bubbles: true }));
+                    element.dispatchEvent(new Event('change', { bubbles: true }));
+                    break;
+                case 'scroll':
+                    if (value === 'down') {
+                        doc.documentElement.scrollTop = doc.documentElement.scrollHeight;
+                    } else if (value === 'up') {
+                        doc.documentElement.scrollTop = 0;
+                    } else {
+                         element.scrollTop = element.scrollHeight;
+                    }
+                    break;
+                default:
+                    this.addAILog(`Unknown interaction action: ${action}`);
+                    return false;
+            }
+            
+            this.addAILog(`Successfully performed ${action} on "${selector}".`);
+            await this.delay(500); // Wait for DOM to react
+            return true;
+        } catch (error) {
+            this.addAILog(`Error during interaction on "${selector}": ${error.message}`);
+            return false;
         }
     }
 
@@ -884,26 +977,73 @@ Think about what the final application should look like visually and functionall
         return features.length > 0 ? features : ['basic functionality'];
     }
     
-    async analyzeCurrentState(promptAnalysis, currentScreenshot, previousScreenshot) {
+    async decideNextInteraction(promptAnalysis, htmlStructure) {
+        try {
+            this.addAILog('AI is deciding on the next interaction...');
+            const completion = await websim.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: `You are an automated testing assistant. Your goal is to decide the next user interaction to perform on a web application to test its features.
+Based on the project goals and the current HTML structure, suggest a single, specific action to take.
+The available actions are: 'click', 'type', 'scroll', or 'observe' (if no interaction is needed yet or if you are assessing the initial layout).
+- For 'type', provide a 'value' to type into the element (e.g., "a new task").
+- For 'scroll', 'value' can be 'down' or 'up' for the whole page.
+- Focus on testing one feature at a time. Pick a logical next step. For example, if there's an input and a button, try typing in the input first.
+
+Respond with JSON following this schema and nothing else:
+{
+  "action": "click" | "type" | "scroll" | "observe",
+  "selector": "css_selector" | null,
+  "value": "string" | null
+}`
+                    },
+                    {
+                        role: "user",
+                        content: `Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}
+                                  
+Current HTML Structure: ${JSON.stringify(htmlStructure, null, 2)}
+                                  
+What is the next single interaction to perform to test the application?`
+                    }
+                ],
+                json: true
+            });
+            const result = JSON.parse(completion.content);
+            this.addAILog(`AI decided on action: ${result.action} on selector: ${result.selector || 'N/A'}`);
+            return result;
+        } catch(error) {
+            console.error('Error deciding next interaction:', error);
+            this.addAILog(`Error deciding interaction: ${error.message}. Defaulting to 'observe'.`);
+            return { action: 'observe', selector: null, value: null };
+        }
+    }
+    
+    async analyzeCurrentState(promptAnalysis, currentScreenshot, previousScreenshot, fileStructure, interaction) {
         try {
             const messages = [
                 {
                     role: "system",
-                    content: `Analyze the current state of the application vs the project goals.
-You will be shown the current live preview screenshot of the application.
-Compare this with the project requirements and suggest specific improvements.
-Pay close attention to any broken image icons or placeholders that failed to load. If you see any, set needsNewImages to true and describe a suitable replacement in imageRequests.
+                    content: `You are an expert software developer analyzing the state of a web application being built.
+You will be shown the project goals, the project file structure, the last interaction performed, and a screenshot of the result.
+Your task is to:
+1.  Analyze the visual output in the screenshot.
+2.  Assess if the last interaction produced the expected result.
+3.  Compare the current state to the overall project goals.
+4.  Identify the single most important thing to work on next (the 'nextFocus').
+5.  Decide which code layers ('html', 'css', 'js') need to be updated.
+6.  Request new images if you see broken image icons or placeholders.
 
-Respond with JSON following this schema:
+Respond with JSON following this schema and no other text:
 {
-  status: string (brief assessment of current state),
-  nextFocus: string (what should be improved next),
-  progressLevel: number (0-100, how close to goals),
-  layersToUpdate: string[] (which layers need work: "html", "css", "js"),
-  specificImprovements: string[] (specific things to fix/add),
-  needsNewImages: boolean (if new images would help, especially for broken ones),
-  imageRequests: string[] (descriptions of needed images),
-  visualFeedback: string (what you see in the current screenshot, mentioning any visual errors like broken images)
+  "status": "string (brief assessment of current state, e.g., 'Button click seems to work.')",
+  "nextFocus": "string (what should be improved next, e.g., 'Style the new list item')",
+  "progressLevel": "number (0-100, how close to goals)",
+  "layersToUpdate": ["html" | "css" | "js"],
+  "specificImprovements": ["specific things to fix/add"],
+  "needsNewImages": "boolean (if new images would help, especially for broken ones)",
+  "imageRequests": ["descriptions of needed images"],
+  "visualFeedback": "string (what you see in the screenshot and how it relates to the last interaction)"
 }`
                 },
                 {
@@ -911,9 +1051,13 @@ Respond with JSON following this schema:
                     content: [
                         {
                             type: "text",
-                            text: `Project Goals: ${JSON.stringify(promptAnalysis, null, 2)}
+                            text: `**Project Goals:** ${JSON.stringify(promptAnalysis, null, 2)}
 
-Please analyze the current application state shown in the screenshot and suggest improvements.`
+**Project File Structure:** ${JSON.stringify(fileStructure, null, 2)}
+
+**Last Interaction Performed:** ${JSON.stringify(interaction, null, 2)}
+
+Please analyze the application state in the following screenshot and suggest the next steps.`
                         }
                     ]
                 }
@@ -923,23 +1067,11 @@ Please analyze the current application state shown in the screenshot and suggest
             if (currentScreenshot) {
                 messages[1].content.push({
                     type: "text",
-                    text: "Current application state (screenshot):"
+                    text: "**Current application state (screenshot):**"
                 });
                 messages[1].content.push({
                     type: "image_url",
                     image_url: { url: currentScreenshot }
-                });
-            }
-            
-            // Add previous screenshot for comparison if available
-            if (previousScreenshot && previousScreenshot !== currentScreenshot) {
-                messages[1].content.push({
-                    type: "text",
-                    text: "Previous application state (for comparison):"
-                });
-                messages[1].content.push({
-                    type: "image_url",
-                    image_url: { url: previousScreenshot }
                 });
             }
             
