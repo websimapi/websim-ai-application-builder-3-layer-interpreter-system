@@ -946,11 +946,6 @@ Please analyze the current application state shown in the screenshot and suggest
             
             const result = JSON.parse(completion.content);
             
-            // Log what the AI sees for debugging
-            if (result.visualFeedback) {
-                this.addAILog(`AI Visual Analysis: ${result.visualFeedback}`);
-            }
-            
             return result;
         } catch (error) {
             console.error('Error analyzing current state:', error);
