@@ -832,7 +832,26 @@ Think about what the final application should look like visually and functionall
                 json: true
             });
             
-            const result = JSON.parse(completion.content);
+            let result;
+            try {
+                result = JSON.parse(completion.content);
+            } catch (parseError) {
+                console.error('Error parsing prompt analysis JSON:', parseError);
+                console.log('Raw response:', completion.content);
+                // Return fallback analysis
+                result = {
+                    projectType: this.detectProjectType(prompt),
+                    features: this.extractFeatures(prompt),
+                    complexity: "medium",
+                    primaryGoal: "Create a functional web application",
+                    targetAudience: "general users",
+                    designStyle: "modern",
+                    technicalRequirements: [],
+                    needsImages: true,
+                    suggestedImages: ["app icon", "background pattern"],
+                    expectedVisualOutcome: "A clean, functional web application"
+                };
+            }
             
             // Add visual expectation logging
             if (result.expectedVisualOutcome) {
@@ -944,7 +963,24 @@ Please analyze the current application state shown in the screenshot and suggest
                 json: true
             });
             
-            const result = JSON.parse(completion.content);
+            let result;
+            try {
+                result = JSON.parse(completion.content);
+            } catch (parseError) {
+                console.error('Error parsing state analysis JSON:', parseError);
+                console.log('Raw response:', completion.content);
+                // Return fallback analysis
+                result = {
+                    status: "Continuing development",
+                    nextFocus: "Improve user interface",
+                    progressLevel: 60,
+                    layersToUpdate: ["css"],
+                    specificImprovements: ["Better styling", "Enhanced interactions"],
+                    needsNewImages: false,
+                    imageRequests: [],
+                    visualFeedback: "Unable to analyze screenshot"
+                };
+            }
             
             return result;
         } catch (error) {
@@ -1005,7 +1041,13 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            try {
+                return JSON.parse(completion.content);
+            } catch (parseError) {
+                console.error('Error parsing HTML generation JSON:', parseError);
+                console.log('Raw response:', completion.content);
+                return this.generateFallbackHTML(prompt, promptAnalysis);
+            }
         } catch (error) {
             console.error('Error generating HTML:', error);
             // Fallback generation
@@ -1033,7 +1075,7 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                                 {
                                     tag: 'img',
                                     attributes: { 
-                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4K',
+                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3NjRCQTIiLz4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8L3N2Zz4K',
                                     alt: 'App Icon',
                                     class: 'app-icon'
                                 },
@@ -1216,7 +1258,13 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            try {
+                return JSON.parse(completion.content);
+            } catch (parseError) {
+                console.error('Error parsing CSS generation JSON:', parseError);
+                console.log('Raw response:', completion.content);
+                return this.generateFallbackCSS(prompt, htmlJson, promptAnalysis);
+            }
         } catch (error) {
             console.error('Error generating CSS:', error);
             return this.generateFallbackCSS(prompt, htmlJson, promptAnalysis);
@@ -1473,7 +1521,13 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            try {
+                return JSON.parse(completion.content);
+            } catch (parseError) {
+                console.error('Error parsing JS generation JSON:', parseError);
+                console.log('Raw response:', completion.content);
+                return this.generateFallbackJS(prompt, htmlJson, cssJson, promptAnalysis);
+            }
         } catch (error) {
             console.error('Error generating JavaScript:', error);
             return this.generateFallbackJS(prompt, htmlJson, cssJson, promptAnalysis);
@@ -1593,7 +1647,30 @@ Focus for this iteration: ${improvement}`
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            try {
+                return JSON.parse(completion.content);
+            } catch (parseError) {
+                console.error(`Error parsing ${layer} improvement JSON:`, parseError);
+                console.log('Raw response:', completion.content);
+                // Fallback to original logic if JSON parsing fails
+                const improved = JSON.parse(JSON.stringify(currentStructure));
+                
+                if (layer === 'css' && improved.styles) {
+                    const improvements = {
+                        'transition': 'all 0.3s ease',
+                        'transform': 'scale(1.02)',
+                        'box-shadow': '0 8px 25px rgba(0,0,0,0.1)',
+                        'border-radius': '12px',
+                        'backdrop-filter': 'blur(10px)'
+                    };
+                    
+                    const randomStyle = improved.styles[Math.floor(Math.random() * improved.styles.length)];
+                    const randomProp = Object.keys(improvements)[Math.floor(Math.random() * Object.keys(improvements).length)];
+                    randomStyle.properties[randomProp] = improvements[randomProp];
+                }
+                
+                return improved;
+            }
         } catch (error) {
             console.error(`Error improving ${layer}:`, error);
             // Fallback to original logic if JSON parsing fails
