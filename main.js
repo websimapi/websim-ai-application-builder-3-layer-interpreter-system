@@ -8,8 +8,8 @@ class AIApplicationBuilder {
         this.fileSystem = new FileSystemManager();
         this.interpreter = new ThreeLayerInterpreter();
         this.versionControl = new VersionControl();
-        this.aiEngine = new AIEngine();
-        this.promptInterpreter = new PromptInterpreter(); // Add new prompt interpreter
+        this.aiEngine = new AIEngine(this); // Pass builder instance to AIEngine
+        this.promptInterpreter = new PromptInterpreter(this); // Pass builder instance
         
         this.initializeUI();
         this.bindEvents();
@@ -119,6 +119,9 @@ class AIApplicationBuilder {
             return;
         }
 
+        // Reset layer statuses
+        ['prompt', 'html', 'css', 'js'].forEach(layer => this.updateLayerStatus(layer, '⏸️'));
+
         // First interpret the prompt to understand the project goals
         this.addAILog('Interpreting project requirements...');
         this.updateAIStatus('Analyzing project prompt...', 'Prompt Analysis', 5);
@@ -132,6 +135,7 @@ class AIApplicationBuilder {
             promptAnalysis: promptAnalysis, // Store the analysis
             createdAt: new Date(),
             iterations: 0,
+            assets: {}, // To store generated assets like images
             files: {},
             jsonStructures: {
                 html: {},
@@ -249,6 +253,8 @@ class AIApplicationBuilder {
         
         this.isBuilding = true;
         this.currentProject.iterations++;
+        // Reset layer statuses for the new iteration
+        ['prompt', 'html', 'css', 'js'].forEach(layer => this.updateLayerStatus(layer, '⏸️'));
         
         const iterationNum = this.currentProject.iterations;
         this.addAILog(`Starting iteration ${iterationNum}...`);
@@ -282,6 +288,24 @@ class AIApplicationBuilder {
                 this.addAILog(`Visual feedback: ${stateAnalysis.visualFeedback}`);
             }
             this.updateLayerStatus('prompt', '✅');
+
+            // Step 2.5: Generate any required new images based on analysis
+            if (stateAnalysis.needsNewImages && stateAnalysis.imageRequests && stateAnalysis.imageRequests.length > 0) {
+                this.addAILog(`State analysis requests ${stateAnalysis.imageRequests.length} new image(s). Generating...`);
+                for (const request of stateAnalysis.imageRequests) {
+                    try {
+                        const imageName = `${request.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 20)}_${Date.now()}.png`;
+                        const imageUrl = await this.aiEngine.generateImageAsset(request, true);
+                        if (imageUrl) {
+                            this.currentProject.assets[imageName] = imageUrl;
+                            this.addAILog(`Generated and stored image: ${imageName}`);
+                        }
+                    } catch (error) {
+                        this.addAILog(`Failed to generate image for request: "${request}". Error: ${error.message}`);
+                    }
+                }
+                 this.addAILog('Image generation complete. Incorporating into the update.');
+            }
             
             // Step 3: Choose targeted improvements based on analysis
             this.updateAIStatus(`${stateAnalysis.nextFocus}...`, 'Updating', 50);
@@ -299,7 +323,8 @@ class AIApplicationBuilder {
                     this.currentProject.jsonStructures[layer],
                     stateAnalysis.nextFocus,
                     this.currentProject.promptAnalysis,
-                    stateAnalysis
+                    stateAnalysis,
+                    this.currentProject.assets
                 );
                 
                 this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
@@ -391,10 +416,14 @@ class AIApplicationBuilder {
             <html>
             <head>
                 <style>${code.css}</style>
+                <script>
+                    // Grant access to the websim API for generated applications
+                    window.websim = window.parent.websim;
+                </script>
             </head>
             <body>
                 ${code.html}
-                <script>${code.js}</script>
+                <script type="module">${code.js}</script>
             </body>
             </html>
         `;
@@ -758,6 +787,18 @@ class VersionControl {
 
 // New Prompt Interpreter class
 class PromptInterpreter {
+    constructor(builderInstance) {
+        this.builder = builderInstance;
+    }
+    
+    addAILog(message) {
+        if (this.builder) {
+            this.builder.addAILog(message);
+        } else {
+            console.log(`[PromptInterpreter Log] ${message}`);
+        }
+    }
+
     async analyzePrompt(prompt) {
         try {
             // Use AI to analyze the prompt and extract key information
@@ -777,6 +818,8 @@ Respond with JSON following this schema:
   technicalRequirements: string[],
   needsImages: boolean (if images/icons would enhance the app),
   suggestedImages: string[] (descriptions of useful images),
+  needsAI_API: boolean (if the app's function requires real-time AI generation),
+  reasonForAI_API: string (why the AI API is needed),
   expectedVisualOutcome: string (describe what the final app should look like)
 }`
                     },
@@ -811,6 +854,8 @@ Think about what the final application should look like visually and functionall
                 technicalRequirements: [],
                 needsImages: true,
                 suggestedImages: ["app icon", "background pattern"],
+                needsAI_API: false,
+                reasonForAI_API: "",
                 expectedVisualOutcome: "A clean, functional web application"
             };
         }
@@ -847,6 +892,7 @@ Think about what the final application should look like visually and functionall
                     content: `Analyze the current state of the application vs the project goals.
 You will be shown the current live preview screenshot of the application.
 Compare this with the project requirements and suggest specific improvements.
+Pay close attention to any broken image icons or placeholders that failed to load. If you see any, set needsNewImages to true and describe a suitable replacement in imageRequests.
 
 Respond with JSON following this schema:
 {
@@ -855,9 +901,9 @@ Respond with JSON following this schema:
   progressLevel: number (0-100, how close to goals),
   layersToUpdate: string[] (which layers need work: "html", "css", "js"),
   specificImprovements: string[] (specific things to fix/add),
-  needsNewImages: boolean (if new images would help),
+  needsNewImages: boolean (if new images would help, especially for broken ones),
   imageRequests: string[] (descriptions of needed images),
-  visualFeedback: string (what you see in the current screenshot)
+  visualFeedback: string (what you see in the current screenshot, mentioning any visual errors like broken images)
 }`
                 },
                 {
@@ -903,10 +949,12 @@ Please analyze the current application state shown in the screenshot and suggest
             });
             
             const result = JSON.parse(completion.content);
+            this.addAILog(`Visual feedback from AI: ${result.visualFeedback || 'No specific feedback.'}`);
             
             return result;
         } catch (error) {
             console.error('Error analyzing current state:', error);
+            this.addAILog(`Error in state analysis: ${error.message}`);
             // Fallback analysis
             return {
                 status: "Continuing development",
@@ -924,6 +972,18 @@ Please analyze the current application state shown in the screenshot and suggest
 
 // AI Engine (Mock)
 class AIEngine {
+    constructor(builderInstance) {
+        this.builder = builderInstance;
+    }
+
+    addAILog(message) {
+        if (this.builder) {
+            this.builder.addAILog(message);
+        } else {
+            console.log(`[AIEngine Log] ${message}`);
+        }
+    }
+
     async generateHTMLStructure(prompt, promptAnalysis = null) {
         await this.delay(500);
         
@@ -951,7 +1011,7 @@ Respond with JSON following this schema:
   generatedImages: string[] (descriptions of images you included)
 }
 
-Create semantic, accessible HTML with proper structure. Include placeholders for images where appropriate using data URIs or placeholder services.`
+Create semantic, accessible HTML with proper structure. Instead of placeholders, use descriptive alt text and a generic class for images that will be generated by the system, like class="ai-generated-image". The system will replace these with real images.`
                     },
                     {
                         role: "user",
@@ -963,7 +1023,40 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            const result = JSON.parse(completion.content);
+            
+            // Add image generation to HTML structure if needed
+            if (promptAnalysis && promptAnalysis.needsImages && promptAnalysis.suggestedImages && promptAnalysis.suggestedImages.length > 0) {
+                this.addAILog(`Initial prompt suggests ${promptAnalysis.suggestedImages.length} image(s). Generating...`);
+                for (const imagePrompt of promptAnalysis.suggestedImages) {
+                    try {
+                        const imageUrl = await this.generateImageAsset(imagePrompt, true);
+                        if (imageUrl) {
+                           const imageName = `${imagePrompt.replace(/[^a-zA-Z0-9]/g, '_').substring(0,20)}.png`;
+                           this.builder.currentProject.assets[imageName] = imageUrl;
+                           
+                           // Add an image tag to the HTML structure
+                           const imageElement = {
+                               tag: 'img',
+                               attributes: { src: imageUrl, alt: imagePrompt, class: 'ai-generated-image' },
+                               selfClosing: true
+                           };
+                           // A simple way to add it to the header if it exists
+                           const header = result.elements.find(el => el.tag === 'div')?.children?.find(c => c.tag === 'header');
+                           if(header && header.children) {
+                               header.children.unshift(imageElement);
+                           } else {
+                               result.elements.unshift(imageElement);
+                           }
+                           this.addAILog(`Generated and added image for: ${imagePrompt}`);
+                        }
+                    } catch (error) {
+                        this.addAILog(`Failed to generate initial image for "${imagePrompt}". Error: ${error.message}`);
+                    }
+                }
+            }
+
+            return result;
         } catch (error) {
             console.error('Error generating HTML:', error);
             // Fallback generation
@@ -988,13 +1081,6 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                             tag: 'header',
                             attributes: { class: 'app-header' },
                             children: [
-                                {
-                                    tag: 'img',
-                                    attributes: { 
-                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CjwvZGl2Ij4KPC9zdmc+'
-                                    },
-                                    selfClosing: true
-                                },
                                 {
                                     tag: 'h1',
                                     content: promptAnalysis?.primaryGoal || 'Todo List',
@@ -1073,32 +1159,30 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                             {
                                 tag: 'img',
                                 attributes: { 
-                                    src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMzIiIGZpbGw9InVybCgjZ3JhZGllbnQwKSIvPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJncmFkaWVudDAiIHgxPSIwIiB5MT0iMCIgeDI9IjY0IiB5Mj0iNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzY2N0VFQSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3NjRCQTIiLz4KPC9saW5lYXJHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K',
-                                    alt: 'App Icon',
-                                    class: 'app-icon'
+                                    src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CjwvZGl2Ij4KPC9zdmc+'
+                                    },
+                                    selfClosing: true
                                 },
-                                selfClosing: true
-                            },
-                            {
-                                tag: 'h1',
-                                content: title,
-                                attributes: { class: 'app-title' }
-                            }
-                        ]
-                    },
-                    {
-                        tag: 'main',
-                        attributes: { class: 'app-main' },
-                        children: [
-                            {
-                                tag: 'p',
-                                content: `Welcome to your ${projectType}!`,
-                                attributes: { class: 'welcome-text' }
-                            }
-                        ]
-                    }
-                ]
-            });
+                                {
+                                    tag: 'h1',
+                                    content: title,
+                                    attributes: { class: 'app-title' }
+                                }
+                            ]
+                        },
+                        {
+                            tag: 'main',
+                            attributes: { class: 'app-main' },
+                            children: [
+                                {
+                                    tag: 'p',
+                                    content: `Welcome to your ${projectType}!`,
+                                    attributes: { class: 'welcome-text' }
+                                }
+                            ]
+                        }
+                    ]
+                });
         }
         
         return { elements, projectType, features, generatedImages: ['app icon'] };
@@ -1417,7 +1501,8 @@ Create modern, functional JavaScript with:
 - Data management
 - User interactions
 - Error handling
-- Modern ES6+ syntax`
+- Modern ES6+ syntax
+- If the application's functionality requires generating images or other AI features on the fly (e.g., a button that creates a new picture), you MUST use the global 'websim' object which is available in the execution scope. For example: await websim.imageGen({ prompt: 'a cat' });`
                     },
                     {
                         role: "user",
@@ -1453,21 +1538,29 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
     const list = document.getElementById('taskList');
     if (input.value.trim()) {
         const li = document.createElement('li');
+        const taskId = 'task-' + Date.now();
+        li.id = taskId;
         li.innerHTML = \`
             <div class="task-item">
                 <span class="task-text">\${input.value}</span>
-                <button class="delete-btn" onclick="this.parentElement.parentElement.remove()">×</button>
+                <button class="delete-btn">×</button>
             </div>
         \`;
-        li.style.cssText = \`
-            padding: 15px;
-            margin: 10px 0;
-            background: rgba(102, 126, 234, 0.1);
-            border-radius: 10px;
-            border-left: 4px solid #667eea;
-            transition: all 0.3s ease;
-            cursor: pointer;
-        \`;
+        
+        // Add styles and events via JS for better encapsulation
+        Object.assign(li.style, {
+            padding: '15px',
+            margin: '10px 0',
+            background: 'rgba(102, 126, 234, 0.1)',
+            borderRadius: '10px',
+            borderLeft: '4px solid #667eea',
+            transition: 'all 0.3s ease',
+            cursor: 'pointer',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+        });
+
         li.addEventListener('mouseenter', () => {
             li.style.transform = 'translateX(10px)';
             li.style.background = 'rgba(102, 126, 234, 0.2)';
@@ -1476,6 +1569,12 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
             li.style.transform = 'translateX(0)';
             li.style.background = 'rgba(102, 126, 234, 0.1)';
         });
+
+        li.querySelector('.delete-btn').addEventListener('click', (e) => {
+            e.stopPropagation(); // prevent li click events
+            li.remove();
+        });
+
         list.appendChild(li);
         input.value = '';
         input.focus();
@@ -1526,7 +1625,7 @@ document.getElementById('taskInput').focus();`;
         return { functions, init, features, projectType };
     }
 
-    async improveStructure(layer, currentStructure, improvement, promptAnalysis = null, stateAnalysis = null) {
+    async improveStructure(layer, currentStructure, improvement, promptAnalysis = null, stateAnalysis = null, availableAssets = {}) {
         await this.delay(200);
         
         try {
@@ -1537,7 +1636,10 @@ document.getElementById('taskInput').focus();`;
                         role: "system",
                         content: `Improve the ${layer} structure based on the analysis.
 Return the improved JSON structure. Make specific improvements based on the state analysis.
-If images are needed, generate them as assets.`
+If you need to add an image, use one from the available assets list.
+
+Available image assets: ${JSON.stringify(Object.keys(availableAssets))}
+To use an asset, reference its URL directly: ${JSON.stringify(availableAssets)}`
                     },
                     {
                         role: "user",
@@ -1577,15 +1679,21 @@ Focus for this iteration: ${improvement}`
     
     async generateImageAsset(description, transparent = true) {
         try {
+            this.addAILog(`Generating image asset for prompt: "${description}"`);
             const result = await websim.imageGen({
-                prompt: description,
+                prompt: `${description}, icon, simple, vector art`,
                 transparent: transparent,
                 aspect_ratio: "1:1"
             });
             
-            return result.url;
+            if (result && result.url) {
+                 this.addAILog(`Image successfully generated: ${result.url}`);
+                 return result.url;
+            }
+            throw new Error("Image generation returned no URL.");
         } catch (error) {
             console.error('Error generating image asset:', error);
+            this.addAILog(`Error generating image: ${error.message}`);
             return null;
         }
     }
