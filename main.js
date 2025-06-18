@@ -1,4 +1,5 @@
 import html2canvas from 'html2canvas';
+import JSZip from 'jszip';
 
 class AIApplicationBuilder {
     constructor() {
@@ -242,6 +243,7 @@ class AIApplicationBuilder {
             
         } catch (error) {
             this.addAILog(`Error during build: ${error.message}`);
+            console.error("Build Error:", error);
             this.updateAIStatus('Build failed', 'Error', 0);
         } finally {
             this.isBuilding = false;
@@ -372,6 +374,7 @@ class AIApplicationBuilder {
         } catch (error) {
             this.addAILog(`Error in iteration ${iterationNum}: ${error.message}`);
             console.error(error);
+            this.updateAIStatus('Update failed', 'Error', 0);
         } finally {
             this.isBuilding = false;
         }
@@ -466,7 +469,6 @@ class AIApplicationBuilder {
             return;
         }
         
-        this.updateFileStructure();
         const fileStructureData = this.getFileStructure();
         fileTree.innerHTML = `
             <div>📁 ${fileStructureData.root || 'project'}/</div>
@@ -611,28 +613,78 @@ class AIApplicationBuilder {
         this.addAILog('Sandbox cleared');
     }
 
-    exportProject() {
+    async exportProject() {
         if (!this.currentProject) {
             alert('No project to export');
             return;
         }
-        
-        // Create export data
-        const exportData = {
-            project: this.currentProject,
-            versions: this.versionControl.getVersions(this.currentProject.id),
-            exportedAt: new Date().toISOString()
-        };
-        
-        // Download as JSON
-        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `project-${this.currentProject.id}.json`;
-        a.click();
-        
-        this.addAILog('Project exported successfully');
+        this.addAILog('Exporting project...');
+
+        try {
+            const zip = new JSZip();
+            const projectFolder = zip.folder(`project-${this.currentProject.id}`);
+            
+            // Get latest code
+            const versions = this.versionControl.getVersions(this.currentProject.id);
+            const latestVersion = versions[versions.length - 1];
+            
+            if (!latestVersion) {
+                this.addAILog('No versions found to export.');
+                alert('No versions found to export.');
+                return;
+            }
+
+            const code = latestVersion.code;
+            const fullHtml = `
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>${this.currentProject.prompt.substring(0, 30)}</title>
+                <link rel="stylesheet" href="styles.css">
+            </head>
+            <body>
+                ${code.html}
+                <script type="module" src="script.js"></script>
+            </body>
+            </html>`;
+            
+            projectFolder.file("index.html", fullHtml);
+            projectFolder.file("styles.css", code.css);
+            projectFolder.file("script.js", code.js);
+            
+            const assetsFolder = projectFolder.folder("assets");
+            if (this.currentProject.assets) {
+                for (const [name, url] of Object.entries(this.currentProject.assets)) {
+                    try {
+                        const response = await fetch(url);
+                        const blob = await response.blob();
+                        assetsFolder.file(name, blob);
+                    } catch (e) {
+                         this.addAILog(`Could not fetch asset ${name}, skipping.`);
+                         console.error(`Could not fetch asset ${name}:`, e);
+                    }
+                }
+            }
+
+            const content = await zip.generateAsync({ type: "blob" });
+            const url = URL.createObjectURL(content);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `project-${this.currentProject.id}.zip`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            this.addAILog('Project exported successfully as a ZIP file.');
+
+        } catch (error) {
+            this.addAILog(`Project export failed: ${error.message}`);
+            console.error("Export Error:", error);
+            alert('An error occurred during export. Check logs for details.');
+        }
     }
 
     loadProjects() {
@@ -650,7 +702,7 @@ class AIApplicationBuilder {
         }
     
         const { action, selector, value } = interaction;
-        this.addAILog(`Attempting interaction: ${action} on "${selector}"`);
+        this.addAILog(`Attempting interaction: ${action} on "${selector}" with value "${value || ''}"`);
     
         const previewFrame = document.getElementById('previewFrame');
         if (!previewFrame.contentWindow || !previewFrame.contentWindow.document) {
@@ -659,7 +711,13 @@ class AIApplicationBuilder {
         }
     
         const doc = previewFrame.contentWindow.document;
-        const element = doc.querySelector(selector);
+        let element;
+        try {
+            element = doc.querySelector(selector);
+        } catch(e) {
+            this.addAILog(`Interaction failed: Invalid selector "${selector}".`);
+            return false;
+        }
     
         if (!element) {
             this.addAILog(`Interaction failed: Element with selector "${selector}" not found.`);
@@ -667,22 +725,32 @@ class AIApplicationBuilder {
         }
     
         try {
+            // Ensure element is visible
+            element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            await this.delay(300); // Wait for scroll
+
             switch (action) {
                 case 'click':
+                    element.focus();
+                    await this.delay(50);
                     element.click();
                     break;
                 case 'type':
+                    element.focus();
+                    await this.delay(50);
                     element.value = value;
-                    element.dispatchEvent(new Event('input', { bubbles: true }));
-                    element.dispatchEvent(new Event('change', { bubbles: true }));
+                    element.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+                    element.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+                    element.blur();
                     break;
                 case 'scroll':
+                    const target = selector === 'window' ? doc.documentElement : element;
                     if (value === 'down') {
-                        doc.documentElement.scrollTop = doc.documentElement.scrollHeight;
+                        target.scrollTop = target.scrollHeight;
                     } else if (value === 'up') {
-                        doc.documentElement.scrollTop = 0;
-                    } else {
-                         element.scrollTop = element.scrollHeight;
+                        target.scrollTop = 0;
+                    } else if (typeof value === 'number') {
+                        target.scrollTop = value;
                     }
                     break;
                 default:
@@ -695,6 +763,7 @@ class AIApplicationBuilder {
             return true;
         } catch (error) {
             this.addAILog(`Error during interaction on "${selector}": ${error.message}`);
+            console.error("Interaction Error:", error);
             return false;
         }
     }
