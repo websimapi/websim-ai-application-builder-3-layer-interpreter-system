@@ -1039,15 +1039,42 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                                     tag: 'img',
                                     attributes: { 
                                         src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4K'
+                                    },
+                                    selfClosing: true
                                 },
-                                selfClosing: true
-                            },
-                            {
-                                tag: 'h1',
-                                content: promptAnalysis?.primaryGoal || 'Todo List',
-                                attributes: { class: 'app-title' }
-                            }
-                        ]
+                                {
+                                    tag: 'h1',
+                                    content: promptAnalysis?.primaryGoal || 'Todo List',
+                                    attributes: { class: 'app-title' }
+                                }
+                            ]
+                        },
+                        {
+                            tag: 'div',
+                            attributes: { class: 'input-section' },
+                            children: [
+                                {
+                                    tag: 'input',
+                                    attributes: { 
+                                        type: 'text', 
+                                        id: 'taskInput',
+                                        class: 'task-input',
+                                        placeholder: 'Add a new task...'
+                                    },
+                                    selfClosing: true
+                                },
+                                {
+                                    tag: 'button',
+                                    attributes: { id: 'addBtn', class: 'add-button' },
+                                    content: 'Add Task'
+                                }
+                            ]
+                        },
+                        {
+                            tag: 'ul',
+                            attributes: { id: 'taskList', class: 'task-list' },
+                            children: []
+                        }
                     ]
                 }
             );
