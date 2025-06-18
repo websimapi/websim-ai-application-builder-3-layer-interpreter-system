@@ -323,109 +323,87 @@ class AIApplicationBuilder {
         ['prompt', 'html', 'css', 'js'].forEach(layer => this.updateLayerStatus(layer, '⏸️'));
         
         const iterationNum = this.currentProject.iterations;
-        this.addAILog(`Starting iteration ${iterationNum}...`);
         
         try {
-            // Step 1: Decide on an interaction to test a feature
+            // --- PHASE 1: ANALYSIS ---
+            this.addAILog(`--- Iteration ${iterationNum}: Analysis Phase ---`);
+            
             this.updateAIStatus('Planning next test...', 'Analysis', 10);
             const interactionToPerform = await this.promptInterpreter.decideNextInteraction(
                 this.currentProject.promptAnalysis,
                 this.currentProject.jsonStructures.html
             );
 
-            // Step 2: Perform the interaction in the preview
             if (interactionToPerform && interactionToPerform.action !== 'observe') {
                 this.updateAIStatus(`Testing: ${interactionToPerform.action} on ${interactionToPerform.selector}`, 'Interaction', 20);
                 await this.interactWithPreview(interactionToPerform);
             } else {
                  this.addAILog('Observing current state without interaction.');
             }
-            await this.delay(1000); // Wait for any UI changes post-interaction
+            await this.delay(1000);
 
-            // Step 3: Capture the resulting state as a screenshot
             this.updateAIStatus('Capturing current state...', 'Analysis', 30);
             const currentScreenshot = await this.capturePreviewScreenshot();
             
-            if (currentScreenshot) {
-                this.addAILog('Successfully captured application state screenshot post-interaction.');
-            } else {
-                this.addAILog('Warning: Could not capture screenshot, proceeding with limited analysis');
-            }
-            
-            // Step 4: Analyze current state vs project goals
             this.updateLayerStatus('prompt', '⚙️');
             this.updateAIStatus('Analyzing test results...', 'Prompt Analysis', 40);
-            
             const stateAnalysis = await this.promptInterpreter.analyzeCurrentState(
                 this.currentProject.promptAnalysis,
                 currentScreenshot,
                 this.currentProject.currentScreenshot, // previous state
-                this.getFileStructure(), // file structure
-                interactionToPerform // what we just did
+                this.getFileStructure(),
+                interactionToPerform
             );
-            
             this.addAILog(`State analysis: ${stateAnalysis.status}`);
             this.addAILog(`Next focus: ${stateAnalysis.nextFocus}`);
-            if (stateAnalysis.visualFeedback) {
-                this.addAILog(`Visual feedback: ${stateAnalysis.visualFeedback}`);
-            }
+            if (stateAnalysis.visualFeedback) this.addAILog(`Visual feedback: ${stateAnalysis.visualFeedback}`);
             this.updateLayerStatus('prompt', '✅');
 
-            // Step 4.5: Generate any required new images based on analysis
+            // --- PHASE 2: ASSET GENERATION ---
+            this.addAILog(`--- Iteration ${iterationNum}: Asset Generation Phase ---`);
             if (stateAnalysis.needsNewImages && stateAnalysis.imageRequests && stateAnalysis.imageRequests.length > 0) {
-                this.addAILog(`State analysis requests ${stateAnalysis.imageRequests.length} new image(s). Generating...`);
+                this.updateAIStatus(`Generating ${stateAnalysis.imageRequests.length} new asset(s)...`, 'Asset Generation', 50);
+                this.addAILog(`State analysis requests ${stateAnalysis.imageRequests.length} new image(s).`);
+
                 for (const request of stateAnalysis.imageRequests) {
-                    // Check if a similar asset already exists to avoid duplication
                     const assetExists = Object.keys(this.currentProject.assets || {}).some(name => 
                         name.toLowerCase().includes(request.substring(0, 15).toLowerCase().replace(/[^a-z0-9]/g,'_'))
                     );
-
                     if (assetExists) {
-                        this.addAILog(`Skipping image generation for "${request}" as a similar asset already exists.`);
+                        this.addAILog(`Skipping generation for "${request}" as a similar asset already exists.`);
                         continue;
                     }
-
                     try {
                         const imageName = `${request.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 20)}_${Date.now()}.png`;
                         const imageUrl = await this.aiEngine.generateImageAsset(request, true);
                         if (imageUrl) {
                             this.currentProject.assets[imageName] = imageUrl;
-                            this.addAILog(`Generated and stored image: ${imageName}`);
+                            this.addAILog(`Generated and stored new asset: ${imageName}`);
                         }
                     } catch (error) {
                         this.addAILog(`Failed to generate image for request: "${request}". Error: ${error.message}`);
                     }
                 }
-                 this.addAILog('Image generation complete. Incorporating into the update.');
+                
+                this.addAILog("Asset generation complete. Refocusing on implementation.");
+                // Refocus the AI on implementing the new assets
+                stateAnalysis.nextFocus = `Implement the newly generated asset(s) to fix the UI based on visual feedback: "${stateAnalysis.visualFeedback}"`;
+                stateAnalysis.layersToUpdate = ['html', 'css']; // Ensure we update the relevant layers
+            } else {
+                this.addAILog("No new assets requested. Proceeding with improvements.");
             }
-            
-            // Step 5: Choose targeted improvements based on analysis
+
+            // --- PHASE 3: IMPLEMENTATION & IMPROVEMENT ---
+            this.addAILog(`--- Iteration ${iterationNum}: Implementation Phase ---`);
             this.updateAIStatus(`${stateAnalysis.nextFocus}...`, 'Updating', 60);
             
-            // Determine which layers need updates based on analysis
-            const layersToUpdate = stateAnalysis.layersToUpdate || ['html', 'css', 'js'].filter(() => Math.random() > 0.3);
-            
-            for (const layer of layersToUpdate) {
-                try {
-                    this.updateLayerStatus(layer, '⚙️');
-                    await this.delay(600);
-                    
-                    // Update the JSON structure with context-aware improvements
-                    this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
-                        layer, 
-                        this.currentProject.jsonStructures[layer],
-                        stateAnalysis.nextFocus,
-                        this.currentProject.promptAnalysis,
-                        stateAnalysis,
-                        this.currentProject.assets
-                    );
-                    
-                    this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
-                    this.updateLayerStatus(layer, '✅');
-                } catch (error) {
-                    this.addAILog(`Error improving ${layer} layer: ${error.message}. Attempting retry.`);
-                    await this.delay(1500);
+            const layersToUpdate = stateAnalysis.layersToUpdate || [];
+            if (layersToUpdate.length > 0) {
+                 for (const layer of layersToUpdate) {
                     try {
+                        this.updateLayerStatus(layer, '⚙️');
+                        await this.delay(600);
+                        
                         this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
                             layer, 
                             this.currentProject.jsonStructures[layer],
@@ -434,16 +412,35 @@ class AIApplicationBuilder {
                             stateAnalysis,
                             this.currentProject.assets
                         );
+                        
                         this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
                         this.updateLayerStatus(layer, '✅');
-                    } catch (retryError) {
-                        this.addAILog(`Failed to improve ${layer} on retry: ${retryError.message}. Skipping this layer update.`);
-                        this.updateLayerStatus(layer, '⚠️');
+                    } catch (error) {
+                        this.addAILog(`Error improving ${layer} layer: ${error.message}. Retrying...`);
+                        await this.delay(1500);
+                        try {
+                            this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
+                                layer, 
+                                this.currentProject.jsonStructures[layer],
+                                stateAnalysis.nextFocus,
+                                this.currentProject.promptAnalysis,
+                                stateAnalysis,
+                                this.currentProject.assets
+                            );
+                            this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
+                            this.updateLayerStatus(layer, '✅');
+                        } catch (retryError) {
+                            this.addAILog(`Failed to improve ${layer} on retry: ${retryError.message}. Skipping layer update.`);
+                            this.updateLayerStatus(layer, '⚠️');
+                        }
                     }
                 }
+            } else {
+                 this.addAILog("Analysis indicates no code changes are needed for this iteration.");
             }
             
-            // Step 6: Regenerate code
+            // --- PHASE 4: BUILD ---
+            this.addAILog(`--- Iteration ${iterationNum}: Build Phase ---`);
             this.updateAIStatus('Regenerating code...', 'Interpreter', 80);
             const generatedCode = this.interpreter.interpretAll(
                 this.currentProject.jsonStructures.html,
@@ -454,14 +451,12 @@ class AIApplicationBuilder {
             this.displayGeneratedCode(generatedCode);
             this.updatePreview(generatedCode);
             
-            // Step 7: Update current screenshot for next iteration
-            await this.delay(2000); // Wait longer for new preview to render
-            this.currentProject.currentScreenshot = currentScreenshot;
+            await this.delay(2000); // Wait for new preview to render
+            this.currentProject.currentScreenshot = currentScreenshot; // Save the screenshot that was analyzed for the next comparison
             
             this.updateAIStatus(`Iteration ${iterationNum} complete`, 'Complete', 100);
-            this.addAILog(`Iteration ${iterationNum} completed: ${stateAnalysis.nextFocus}`);
+            this.addAILog(`Iteration ${iterationNum} completed. The next iteration will verify the changes.`);
             
-            // Save version
             this.versionControl.saveVersion(this.currentProject, generatedCode);
             this.updateVersionHistory();
             
