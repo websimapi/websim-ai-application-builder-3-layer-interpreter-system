@@ -165,48 +165,106 @@ class AIApplicationBuilder {
 
     async performInitialBuild() {
         this.isBuilding = true;
-        this.updateLayerStatus('html', '⚙️');
         
         try {
-            // Step 1: Generate HTML structure using prompt analysis
+            // Step 1: Generate HTML structure with retry logic
             this.updateAIStatus('Generating HTML structure...', 'HTML Layer', 25);
-            await this.delay(1000);
+            let htmlJson;
+            try {
+                this.updateLayerStatus('html', '⚙️');
+                htmlJson = await this.aiEngine.generateHTMLStructure(
+                    this.currentProject.prompt, 
+                    this.currentProject.promptAnalysis
+                );
+                this.currentProject.jsonStructures.html = htmlJson;
+                this.displayJSON('html', htmlJson);
+                this.updateLayerStatus('html', '✅');
+            } catch (error) {
+                this.addAILog(`Error generating HTML layer: ${error.message}. Retrying...`);
+                await this.delay(1500);
+                try {
+                     htmlJson = await this.aiEngine.generateHTMLStructure(
+                        this.currentProject.prompt, 
+                        this.currentProject.promptAnalysis
+                    );
+                    this.currentProject.jsonStructures.html = htmlJson;
+                    this.displayJSON('html', htmlJson);
+                    this.updateLayerStatus('html', '✅');
+                } catch (retryError) {
+                    this.addAILog(`HTML layer failed on retry: ${retryError.message}. Using fallback.`);
+                    this.updateLayerStatus('html', '⚠️');
+                    htmlJson = this.aiEngine.generateFallbackHTML(this.currentProject.prompt, this.currentProject.promptAnalysis);
+                    this.currentProject.jsonStructures.html = htmlJson;
+                }
+            }
             
-            const htmlJson = await this.aiEngine.generateHTMLStructure(
-                this.currentProject.prompt, 
-                this.currentProject.promptAnalysis
-            );
-            this.currentProject.jsonStructures.html = htmlJson;
-            this.displayJSON('html', htmlJson);
-            
-            // Step 2: Generate CSS styles using prompt analysis
-            this.updateLayerStatus('html', '✅');
-            this.updateLayerStatus('css', '⚙️');
+            // Step 2: Generate CSS styles with retry logic
             this.updateAIStatus('Generating CSS styles...', 'CSS Layer', 50);
-            await this.delay(1000);
+            let cssJson;
+            try {
+                this.updateLayerStatus('css', '⚙️');
+                cssJson = await this.aiEngine.generateCSSStructure(
+                    this.currentProject.prompt, 
+                    htmlJson, 
+                    this.currentProject.promptAnalysis
+                );
+                this.currentProject.jsonStructures.css = cssJson;
+                this.displayJSON('css', cssJson);
+                this.updateLayerStatus('css', '✅');
+            } catch (error) {
+                 this.addAILog(`Error generating CSS layer: ${error.message}. Retrying...`);
+                 await this.delay(1500);
+                 try {
+                     cssJson = await this.aiEngine.generateCSSStructure(
+                        this.currentProject.prompt, 
+                        htmlJson, 
+                        this.currentProject.promptAnalysis
+                    );
+                    this.currentProject.jsonStructures.css = cssJson;
+                    this.displayJSON('css', cssJson);
+                    this.updateLayerStatus('css', '✅');
+                 } catch (retryError) {
+                    this.addAILog(`CSS layer failed on retry: ${retryError.message}. Using fallback.`);
+                    this.updateLayerStatus('css', '⚠️');
+                    cssJson = this.aiEngine.generateFallbackCSS(this.currentProject.prompt, htmlJson, this.currentProject.promptAnalysis);
+                    this.currentProject.jsonStructures.css = cssJson;
+                 }
+            }
             
-            const cssJson = await this.aiEngine.generateCSSStructure(
-                this.currentProject.prompt, 
-                htmlJson, 
-                this.currentProject.promptAnalysis
-            );
-            this.currentProject.jsonStructures.css = cssJson;
-            this.displayJSON('css', cssJson);
-            
-            // Step 3: Generate JavaScript functionality using prompt analysis
-            this.updateLayerStatus('css', '✅');
-            this.updateLayerStatus('js', '⚙️');
+            // Step 3: Generate JavaScript functionality with retry logic
             this.updateAIStatus('Generating JavaScript functionality...', 'JS Layer', 75);
-            await this.delay(1000);
-            
-            const jsJson = await this.aiEngine.generateJSStructure(
-                this.currentProject.prompt, 
-                htmlJson, 
-                cssJson, 
-                this.currentProject.promptAnalysis
-            );
-            this.currentProject.jsonStructures.js = jsJson;
-            this.displayJSON('js', jsJson);
+            let jsJson;
+            try {
+                this.updateLayerStatus('js', '⚙️');
+                jsJson = await this.aiEngine.generateJSStructure(
+                    this.currentProject.prompt, 
+                    htmlJson, 
+                    cssJson, 
+                    this.currentProject.promptAnalysis
+                );
+                this.currentProject.jsonStructures.js = jsJson;
+                this.displayJSON('js', jsJson);
+                this.updateLayerStatus('js', '✅');
+            } catch(error) {
+                this.addAILog(`Error generating JS layer: ${error.message}. Retrying...`);
+                await this.delay(1500);
+                try {
+                    jsJson = await this.aiEngine.generateJSStructure(
+                        this.currentProject.prompt, 
+                        htmlJson, 
+                        cssJson, 
+                        this.currentProject.promptAnalysis
+                    );
+                    this.currentProject.jsonStructures.js = jsJson;
+                    this.displayJSON('js', jsJson);
+                    this.updateLayerStatus('js', '✅');
+                } catch (retryError) {
+                    this.addAILog(`JS layer failed on retry: ${retryError.message}. Using fallback.`);
+                    this.updateLayerStatus('js', '⚠️');
+                    jsJson = this.aiEngine.generateFallbackJS(this.currentProject.prompt, htmlJson, cssJson, this.currentProject.promptAnalysis);
+                    this.currentProject.jsonStructures.js = jsJson;
+                }
+            }
             
             // Step 4: Interpret and generate code
             this.updateAIStatus('Interpreting JSON to code...', 'Interpreter', 90);
@@ -245,6 +303,8 @@ class AIApplicationBuilder {
             this.addAILog(`Error during build: ${error.message}`);
             console.error("Build Error:", error);
             this.updateAIStatus('Build failed', 'Error', 0);
+            // Reset statuses on major failure
+            ['prompt', 'html', 'css', 'js'].forEach(layer => this.updateLayerStatus(layer, '❌'));
         } finally {
             this.isBuilding = false;
         }
@@ -332,21 +392,41 @@ class AIApplicationBuilder {
             const layersToUpdate = stateAnalysis.layersToUpdate || ['html', 'css', 'js'].filter(() => Math.random() > 0.3);
             
             for (const layer of layersToUpdate) {
-                this.updateLayerStatus(layer, '⚙️');
-                await this.delay(600);
-                
-                // Update the JSON structure with context-aware improvements
-                this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
-                    layer, 
-                    this.currentProject.jsonStructures[layer],
-                    stateAnalysis.nextFocus,
-                    this.currentProject.promptAnalysis,
-                    stateAnalysis,
-                    this.currentProject.assets
-                );
-                
-                this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
-                this.updateLayerStatus(layer, '✅');
+                try {
+                    this.updateLayerStatus(layer, '⚙️');
+                    await this.delay(600);
+                    
+                    // Update the JSON structure with context-aware improvements
+                    this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
+                        layer, 
+                        this.currentProject.jsonStructures[layer],
+                        stateAnalysis.nextFocus,
+                        this.currentProject.promptAnalysis,
+                        stateAnalysis,
+                        this.currentProject.assets
+                    );
+                    
+                    this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
+                    this.updateLayerStatus(layer, '✅');
+                } catch (error) {
+                    this.addAILog(`Error improving ${layer} layer: ${error.message}. Attempting retry.`);
+                    await this.delay(1500);
+                    try {
+                        this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
+                            layer, 
+                            this.currentProject.jsonStructures[layer],
+                            stateAnalysis.nextFocus,
+                            this.currentProject.promptAnalysis,
+                            stateAnalysis,
+                            this.currentProject.assets
+                        );
+                        this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
+                        this.updateLayerStatus(layer, '✅');
+                    } catch (retryError) {
+                        this.addAILog(`Failed to improve ${layer} on retry: ${retryError.message}. Skipping this layer update.`);
+                        this.updateLayerStatus(layer, '⚠️');
+                    }
+                }
             }
             
             // Step 6: Regenerate code
