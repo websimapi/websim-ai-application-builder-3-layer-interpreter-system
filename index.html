@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Application Builder - 3-Layer Interpreter System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>🤖 AI Application Builder</h1>
+            <p>Watch as our AI builds applications using our custom 3-layer interpreter system</p>
+        </header>
+
+        <div class="main-content">
+            <div class="left-panel">
+                <section class="prompt-section">
+                    <h2>Project Prompt</h2>
+                    <textarea id="userPrompt" placeholder="Describe the application you want the AI to build..."></textarea>
+                    
+                    <div class="controls">
+                        <div class="timer-control">
+                            <label for="updateInterval">Update Interval:</label>
+                            <input type="range" id="updateInterval" min="30" max="300" value="60" step="10">
+                            <span id="intervalDisplay">60s</span>
+                            <label>
+                                <input type="checkbox" id="neverUpdate"> Never Auto-Update
+                            </label>
+                        </div>
+                        <button id="forceUpdate" class="btn-primary">Force Update Now</button>
+                        <button id="startProject" class="btn-success">Start New Project</button>
+                    </div>
+                </section>
+
+                <section class="file-structure">
+                    <h2>📁 Project Files</h2>
+                    <div id="fileTree" class="file-tree"></div>
+                    <button id="showAllFiles" class="btn-secondary">Show All Files</button>
+                </section>
+
+                <section class="ai-status">
+                    <h2>🧠 AI Status</h2>
+                    <div id="aiStatus" class="status-display">
+                        <div class="status-item">
+                            <span class="status-label">Current Task:</span>
+                            <span id="currentTask">Waiting for project...</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">Interpreter Layer:</span>
+                            <span id="currentLayer">Idle</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">Progress:</span>
+                            <div class="progress-bar">
+                                <div id="progressFill" class="progress-fill"></div>
+                            </div>
+                            <span id="progressText">0%</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="center-panel">
+                <div class="editor-tabs">
+                    <button class="tab active" data-tab="preview">🖥️ Live Preview</button>
+                    <button class="tab" data-tab="json">📄 JSON Structure</button>
+                    <button class="tab" data-tab="generated">⚙️ Generated Code</button>
+                    <button class="tab" data-tab="sandbox">🧪 Sandbox</button>
+                </div>
+
+                <div class="editor-content">
+                    <div id="previewTab" class="tab-content active">
+                        <iframe id="previewFrame" src="about:blank"></iframe>
+                    </div>
+                    
+                    <div id="jsonTab" class="tab-content">
+                        <div class="json-layers">
+                            <div class="layer-section">
+                                <h3>HTML Layer JSON</h3>
+                                <pre id="htmlJson" class="json-display"></pre>
+                            </div>
+                            <div class="layer-section">
+                                <h3>CSS Layer JSON</h3>
+                                <pre id="cssJson" class="json-display"></pre>
+                            </div>
+                            <div class="layer-section">
+                                <h3>JS Layer JSON</h3>
+                                <pre id="jsJson" class="json-display"></pre>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="generatedTab" class="tab-content">
+                        <div class="code-sections">
+                            <div class="code-section">
+                                <h3>Generated HTML</h3>
+                                <pre id="generatedHtml" class="code-display"></pre>
+                            </div>
+                            <div class="code-section">
+                                <h3>Generated CSS</h3>
+                                <pre id="generatedCss" class="code-display"></pre>
+                            </div>
+                            <div class="code-section">
+                                <h3>Generated JavaScript</h3>
+                                <pre id="generatedJs" class="code-display"></pre>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="sandboxTab" class="tab-content">
+                        <div class="sandbox-controls">
+                            <button id="runSandbox" class="btn-primary">🧪 Test in Sandbox</button>
+                            <button id="clearSandbox" class="btn-secondary">Clear Sandbox</button>
+                        </div>
+                        <div id="sandboxOutput" class="sandbox-output">
+                            <iframe id="sandboxFrame" src="about:blank"></iframe>
+                        </div>
+                        <div id="sandboxLogs" class="sandbox-logs">
+                            <h4>Sandbox Logs:</h4>
+                            <div id="logOutput"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <section class="version-history">
+                    <h2>📚 Version History</h2>
+                    <div id="versionList" class="version-list"></div>
+                    <button id="exportProject" class="btn-secondary">Export Project</button>
+                </section>
+
+                <section class="ai-logs">
+                    <h2>📝 AI Development Log</h2>
+                    <div id="aiLogs" class="ai-logs-content"></div>
+                </section>
+
+                <section class="interpreter-status">
+                    <h2>⚙️ Interpreter Layers</h2>
+                    <div class="layer-status">
+                        <div class="layer html-layer">
+                            <span class="layer-name">HTML Layer</span>
+                            <span id="htmlLayerStatus" class="layer-indicator">⏸️</span>
+                        </div>
+                        <div class="layer css-layer">
+                            <span class="layer-name">CSS Layer</span>
+                            <span id="cssLayerStatus" class="layer-indicator">⏸️</span>
+                        </div>
+                        <div class="layer js-layer">
+                            <span class="layer-name">JS Layer</span>
+                            <span id="jsLayerStatus" class="layer-indicator">⏸️</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="main.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
