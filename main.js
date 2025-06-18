@@ -704,12 +704,13 @@ class VersionControl {
 // New Prompt Interpreter class
 class PromptInterpreter {
     async analyzePrompt(prompt) {
-        // Use AI to analyze the prompt and extract key information
-        const completion = await websim.chat.completions.create({
-            messages: [
-                {
-                    role: "system",
-                    content: `Analyze the user's project prompt and extract key information.
+        try {
+            // Use AI to analyze the prompt and extract key information
+            const completion = await websim.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: `Analyze the user's project prompt and extract key information.
 Respond with JSON following this schema:
 {
   projectType: string (e.g., "todo app", "calculator", "game", "dashboard"),
@@ -718,63 +719,119 @@ Respond with JSON following this schema:
   primaryGoal: string (main objective),
   targetAudience: string,
   designStyle: string (if mentioned),
-  technicalRequirements: string[]
+  technicalRequirements: string[],
+  needsImages: boolean (if images/icons would enhance the app),
+  suggestedImages: string[] (descriptions of useful images)
 }`
-                },
-                {
-                    role: "user",
-                    content: prompt
-                }
-            ],
-            json: true
-        });
+                    },
+                    {
+                        role: "user",
+                        content: prompt
+                    }
+                ],
+                json: true
+            });
+            
+            return JSON.parse(completion.content);
+        } catch (error) {
+            console.error('Error analyzing prompt:', error);
+            // Fallback analysis
+            return {
+                projectType: this.detectProjectType(prompt),
+                features: this.extractFeatures(prompt),
+                complexity: "medium",
+                primaryGoal: "Create a functional web application",
+                targetAudience: "general users",
+                designStyle: "modern",
+                technicalRequirements: [],
+                needsImages: true,
+                suggestedImages: ["app icon", "background pattern"]
+            };
+        }
+    }
+    
+    detectProjectType(prompt) {
+        const lowercasePrompt = prompt.toLowerCase();
+        if (lowercasePrompt.includes('todo') || lowercasePrompt.includes('task')) return 'todo app';
+        if (lowercasePrompt.includes('calculator')) return 'calculator';
+        if (lowercasePrompt.includes('game')) return 'game';
+        if (lowercasePrompt.includes('dashboard')) return 'dashboard';
+        if (lowercasePrompt.includes('form')) return 'form';
+        return 'web application';
+    }
+    
+    extractFeatures(prompt) {
+        const features = [];
+        const lowercasePrompt = prompt.toLowerCase();
         
-        return JSON.parse(completion.content);
+        if (lowercasePrompt.includes('add') || lowercasePrompt.includes('create')) features.push('add items');
+        if (lowercasePrompt.includes('delete') || lowercasePrompt.includes('remove')) features.push('delete items');
+        if (lowercasePrompt.includes('edit') || lowercasePrompt.includes('update')) features.push('edit items');
+        if (lowercasePrompt.includes('search') || lowercasePrompt.includes('find')) features.push('search');
+        if (lowercasePrompt.includes('save') || lowercasePrompt.includes('storage')) features.push('data persistence');
+        
+        return features.length > 0 ? features : ['basic functionality'];
     }
     
     async analyzeCurrentState(promptAnalysis, currentScreenshot, previousScreenshot) {
-        const messages = [
-            {
-                role: "system",
-                content: `Analyze the current state of the application vs the project goals.
+        try {
+            const messages = [
+                {
+                    role: "system",
+                    content: `Analyze the current state of the application vs the project goals.
 Respond with JSON following this schema:
 {
   status: string (brief assessment of current state),
   nextFocus: string (what should be improved next),
   progressLevel: number (0-100, how close to goals),
   layersToUpdate: string[] (which layers need work: "html", "css", "js"),
-  specificImprovements: string[] (specific things to fix/add)
+  specificImprovements: string[] (specific things to fix/add),
+  needsNewImages: boolean (if new images would help),
+  imageRequests: string[] (descriptions of needed images)
 }`
-            },
-            {
-                role: "user",
-                content: [
-                    {
-                        type: "text",
-                        text: `Project Goals: ${JSON.stringify(promptAnalysis, null, 2)}`
-                    }
-                ]
+                },
+                {
+                    role: "user",
+                    content: [
+                        {
+                            type: "text",
+                            text: `Project Goals: ${JSON.stringify(promptAnalysis, null, 2)}`
+                        }
+                    ]
+                }
+            ];
+            
+            // Add screenshot if available
+            if (currentScreenshot) {
+                messages[1].content.push({
+                    type: "text",
+                    text: "Current application state:"
+                });
+                messages[1].content.push({
+                    type: "image_url",
+                    image_url: { url: currentScreenshot }
+                });
             }
-        ];
-        
-        // Add screenshot if available
-        if (currentScreenshot) {
-            messages[1].content.push({
-                type: "text",
-                text: "Current application state:"
+            
+            const completion = await websim.chat.completions.create({
+                messages: messages,
+                json: true
             });
-            messages[1].content.push({
-                type: "image_url",
-                image_url: { url: currentScreenshot }
-            });
+            
+            return JSON.parse(completion.content);
+        } catch (error) {
+            console.error('Error analyzing current state:', error);
+            // Fallback analysis
+            return {
+                status: "Continuing development",
+                nextFocus: "Improve user interface",
+                progressLevel: 60,
+                layersToUpdate: ["css"],
+                specificImprovements: ["Better styling", "Enhanced interactions"],
+                needsNewImages: false,
+                imageRequests: []
+            };
         }
-        
-        const completion = await websim.chat.completions.create({
-            messages: messages,
-            json: true
-        });
-        
-        return JSON.parse(completion.content);
     }
 }
 
@@ -783,6 +840,51 @@ class AIEngine {
     async generateHTMLStructure(prompt, promptAnalysis = null) {
         await this.delay(500);
         
+        try {
+            // Use AI to generate more sophisticated HTML
+            const completion = await websim.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: `Generate a comprehensive HTML structure for a web application.
+
+Respond with JSON following this schema:
+{
+  elements: [
+    {
+      tag: string,
+      attributes: object (optional),
+      content: string (optional),
+      children: array (optional),
+      selfClosing: boolean (optional)
+    }
+  ],
+  projectType: string,
+  features: string[],
+  generatedImages: string[] (descriptions of images you included)
+}
+
+Create semantic, accessible HTML with proper structure. Include placeholders for images where appropriate using data URIs or placeholder services.`
+                    },
+                    {
+                        role: "user",
+                        content: `Create HTML structure for: ${prompt}
+
+Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
+                    }
+                ],
+                json: true
+            });
+            
+            return JSON.parse(completion.content);
+        } catch (error) {
+            console.error('Error generating HTML:', error);
+            // Fallback generation
+            return this.generateFallbackHTML(prompt, promptAnalysis);
+        }
+    }
+    
+    generateFallbackHTML(prompt, promptAnalysis = null) {
         // Use prompt analysis to generate more targeted HTML
         const projectType = promptAnalysis?.projectType || this.detectProjectType(prompt);
         const features = promptAnalysis?.features || [];
@@ -796,9 +898,24 @@ class AIEngine {
                     attributes: { class: 'todo-app', id: 'app' },
                     children: [
                         {
-                            tag: 'h1',
-                            content: promptAnalysis?.primaryGoal || 'Todo List',
-                            attributes: { class: 'app-title' }
+                            tag: 'header',
+                            attributes: { class: 'app-header' },
+                            children: [
+                                {
+                                    tag: 'img',
+                                    attributes: { 
+                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4K',
+                                        alt: 'Todo App Icon',
+                                        class: 'app-icon'
+                                    },
+                                    selfClosing: true
+                                },
+                                {
+                                    tag: 'h1',
+                                    content: promptAnalysis?.primaryGoal || 'Todo List',
+                                    attributes: { class: 'app-title' }
+                                }
+                            ]
                         },
                         {
                             tag: 'div',
@@ -816,7 +933,7 @@ class AIEngine {
                                 },
                                 {
                                     tag: 'button',
-                                    content: 'Add Task',
+                                    content: '+ Add',
                                     attributes: { 
                                         id: 'addBtn',
                                         class: 'add-button'
@@ -871,6 +988,15 @@ class AIEngine {
                         attributes: { class: 'app-header' },
                         children: [
                             {
+                                tag: 'img',
+                                attributes: { 
+                                    src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMzIiIGZpbGw9InVybCgjZ3JhZGllbnQwKSIvPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJncmFkaWVudDAiIHgxPSIwIiB5MT0iMCIgeDI9IjY0IiB5Mj0iNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzY2N0VFQSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3NjRCQTIiLz4KPC9saW5lYXJHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K',
+                                    alt: 'App Icon',
+                                    class: 'app-icon'
+                                },
+                                selfClosing: true
+                            },
+                            {
                                 tag: 'h1',
                                 content: title,
                                 attributes: { class: 'app-title' }
@@ -892,7 +1018,7 @@ class AIEngine {
             });
         }
         
-        return { elements, projectType, features };
+        return { elements, projectType, features, generatedImages: ['app icon'] };
     }
 
     detectProjectType(prompt) {
@@ -927,6 +1053,52 @@ class AIEngine {
     async generateCSSStructure(prompt, htmlJson, promptAnalysis = null) {
         await this.delay(400);
         
+        try {
+            const completion = await websim.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: `Generate comprehensive CSS styles for the web application.
+
+Respond with JSON following this schema:
+{
+  styles: [
+    {
+      selector: string,
+      properties: object
+    }
+  ],
+  designStyle: string,
+  projectType: string,
+  colorScheme: object
+}
+
+Create modern, responsive CSS with:
+- Clean, contemporary design
+- Smooth animations and transitions
+- Proper spacing and typography
+- Mobile-friendly responsive design
+- Accessible color contrasts`
+                    },
+                    {
+                        role: "user",
+                        content: `Create CSS for: ${prompt}
+
+HTML Structure: ${JSON.stringify(htmlJson, null, 2)}
+Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
+                    }
+                ],
+                json: true
+            });
+            
+            return JSON.parse(completion.content);
+        } catch (error) {
+            console.error('Error generating CSS:', error);
+            return this.generateFallbackCSS(prompt, htmlJson, promptAnalysis);
+        }
+    }
+    
+    generateFallbackCSS(prompt, htmlJson, promptAnalysis = null) {
         const styles = [];
         const designStyle = promptAnalysis?.designStyle || 'modern';
         const projectType = promptAnalysis?.projectType || this.detectProjectType(prompt);
@@ -939,7 +1111,7 @@ class AIEngine {
         styles.push({
             selector: 'body',
             properties: {
-                'font-family': 'Arial, sans-serif',
+                'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
                 'margin': '0',
                 'padding': '20px',
                 'background': baseColors.bg,
@@ -948,55 +1120,110 @@ class AIEngine {
             }
         });
 
+        // Add icon styling
+        styles.push({
+            selector: '.app-icon',
+            properties: {
+                'width': '48px',
+                'height': '48px',
+                'margin-right': '15px',
+                'border-radius': '8px'
+            }
+        });
+
+        styles.push({
+            selector: '.app-header',
+            properties: {
+                'display': 'flex',
+                'align-items': 'center',
+                'margin-bottom': '30px',
+                'padding': '20px',
+                'background': 'rgba(255, 255, 255, 0.1)',
+                'border-radius': '15px',
+                'backdrop-filter': 'blur(10px)'
+            }
+        });
+
         if (projectType.includes('todo')) {
             styles.push(
                 {
                     selector: '.todo-app',
                     properties: {
-                        'max-width': '500px',
+                        'max-width': '600px',
                         'margin': '0 auto',
-                        'background': 'white',
-                        'border-radius': '10px',
+                        'background': 'rgba(255, 255, 255, 0.95)',
+                        'border-radius': '20px',
                         'padding': '30px',
-                        'box-shadow': '0 10px 30px rgba(0,0,0,0.2)'
+                        'box-shadow': '0 20px 40px rgba(0,0,0,0.1)',
+                        'backdrop-filter': 'blur(10px)'
                     }
                 },
                 {
                     selector: '.app-title',
                     properties: {
-                        'text-align': 'center',
                         'color': '#333',
-                        'margin-bottom': '30px'
+                        'margin': '0',
+                        'font-size': '2rem',
+                        'font-weight': '700'
                     }
                 },
                 {
                     selector: '.input-section',
                     properties: {
                         'display': 'flex',
-                        'gap': '10px',
-                        'margin-bottom': '20px'
+                        'gap': '15px',
+                        'margin-bottom': '30px',
+                        'padding': '20px',
+                        'background': 'rgba(102, 126, 234, 0.1)',
+                        'border-radius': '15px'
                     }
                 },
                 {
                     selector: '.task-input',
                     properties: {
                         'flex': '1',
-                        'padding': '10px',
-                        'border': '2px solid #ddd',
-                        'border-radius': '5px',
-                        'font-size': '16px'
+                        'padding': '15px',
+                        'border': '2px solid transparent',
+                        'border-radius': '10px',
+                        'font-size': '16px',
+                        'background': 'white',
+                        'transition': 'all 0.3s ease'
+                    }
+                },
+                {
+                    selector: '.task-input:focus',
+                    properties: {
+                        'outline': 'none',
+                        'border-color': '#667eea',
+                        'box-shadow': '0 0 20px rgba(102, 126, 234, 0.3)'
                     }
                 },
                 {
                     selector: '.add-button',
                     properties: {
-                        'padding': '10px 20px',
-                        'background': '#667eea',
+                        'padding': '15px 25px',
+                        'background': 'linear-gradient(45deg, #667eea, #764ba2)',
                         'color': 'white',
                         'border': 'none',
-                        'border-radius': '5px',
+                        'border-radius': '10px',
                         'cursor': 'pointer',
-                        'font-size': '16px'
+                        'font-size': '16px',
+                        'font-weight': '600',
+                        'transition': 'all 0.3s ease'
+                    }
+                },
+                {
+                    selector: '.add-button:hover',
+                    properties: {
+                        'transform': 'translateY(-2px)',
+                        'box-shadow': '0 10px 25px rgba(102, 126, 234, 0.4)'
+                    }
+                },
+                {
+                    selector: '.task-list',
+                    properties: {
+                        'list-style': 'none',
+                        'padding': '0'
                     }
                 }
             );
@@ -1005,27 +1232,29 @@ class AIEngine {
                 {
                     selector: '.calculator',
                     properties: {
-                        'max-width': '300px',
+                        'max-width': '350px',
                         'margin': '50px auto',
-                        'background': '#333',
-                        'border-radius': '10px',
-                        'padding': '20px',
-                        'box-shadow': '0 10px 30px rgba(0,0,0,0.3)'
+                        'background': 'rgba(0, 0, 0, 0.9)',
+                        'border-radius': '20px',
+                        'padding': '30px',
+                        'box-shadow': '0 20px 40px rgba(0,0,0,0.3)',
+                        'backdrop-filter': 'blur(10px)'
                     }
                 },
                 {
                     selector: '.display input',
                     properties: {
                         'width': '100%',
-                        'height': '60px',
-                        'font-size': '24px',
+                        'height': '80px',
+                        'font-size': '32px',
                         'text-align': 'right',
-                        'padding': '0 15px',
+                        'padding': '0 20px',
                         'border': 'none',
                         'background': '#000',
                         'color': 'white',
-                        'border-radius': '5px',
-                        'margin-bottom': '20px'
+                        'border-radius': '10px',
+                        'margin-bottom': '25px',
+                        'font-family': 'SF Mono, Monaco, monospace'
                     }
                 },
                 {
@@ -1033,29 +1262,100 @@ class AIEngine {
                     properties: {
                         'display': 'grid',
                         'grid-template-columns': 'repeat(4, 1fr)',
-                        'gap': '10px'
+                        'gap': '15px'
                     }
                 },
                 {
                     selector: '.calc-btn',
                     properties: {
-                        'height': '60px',
-                        'font-size': '20px',
+                        'height': '70px',
+                        'font-size': '24px',
                         'border': 'none',
-                        'border-radius': '5px',
+                        'border-radius': '10px',
                         'cursor': 'pointer',
-                        'transition': 'all 0.2s'
+                        'font-weight': '600',
+                        'transition': 'all 0.2s ease'
+                    }
+                },
+                {
+                    selector: '.calc-btn.number',
+                    properties: {
+                        'background': '#333',
+                        'color': 'white'
+                    }
+                },
+                {
+                    selector: '.calc-btn.operator',
+                    properties: {
+                        'background': 'linear-gradient(45deg, #667eea, #764ba2)',
+                        'color': 'white'
+                    }
+                },
+                {
+                    selector: '.calc-btn:hover',
+                    properties: {
+                        'transform': 'scale(0.95)',
+                        'opacity': '0.8'
                     }
                 }
             );
         }
         
-        return { styles, designStyle, projectType };
+        return { styles, designStyle, projectType, colorScheme: baseColors };
     }
 
     async generateJSStructure(prompt, htmlJson, cssJson, promptAnalysis = null) {
         await this.delay(300);
         
+        try {
+            const completion = await websim.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: `Generate comprehensive JavaScript functionality for the web application.
+
+Respond with JSON following this schema:
+{
+  functions: [
+    {
+      name: string,
+      params: string[],
+      body: string
+    }
+  ],
+  init: string,
+  features: string[],
+  projectType: string
+}
+
+Create modern, functional JavaScript with:
+- Event handling
+- DOM manipulation
+- Data management
+- User interactions
+- Error handling
+- Modern ES6+ syntax`
+                    },
+                    {
+                        role: "user",
+                        content: `Create JavaScript for: ${prompt}
+
+HTML Structure: ${JSON.stringify(htmlJson, null, 2)}
+CSS Structure: ${JSON.stringify(cssJson, null, 2)}
+Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
+                    }
+                ],
+                json: true
+            });
+            
+            return JSON.parse(completion.content);
+        } catch (error) {
+            console.error('Error generating JavaScript:', error);
+            return this.generateFallbackJS(prompt, htmlJson, cssJson, promptAnalysis);
+        }
+    }
+    
+    generateFallbackJS(prompt, htmlJson, cssJson, promptAnalysis = null) {
         const functions = [];
         const features = promptAnalysis?.features || [];
         const projectType = promptAnalysis?.projectType || this.detectProjectType(prompt);
@@ -1070,19 +1370,41 @@ class AIEngine {
     const list = document.getElementById('taskList');
     if (input.value.trim()) {
         const li = document.createElement('li');
-        li.textContent = input.value;
-        li.onclick = () => li.remove();
-        li.style.cursor = 'pointer';
-        li.style.padding = '10px';
-        li.style.borderBottom = '1px solid #eee';
+        li.innerHTML = \`
+            <div class="task-item">
+                <span class="task-text">\${input.value}</span>
+                <button class="delete-btn" onclick="this.parentElement.parentElement.remove()">×</button>
+            </div>
+        \`;
+        li.style.cssText = \`
+            padding: 15px;
+            margin: 10px 0;
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        \`;
+        li.addEventListener('mouseenter', () => {
+            li.style.transform = 'translateX(10px)';
+            li.style.background = 'rgba(102, 126, 234, 0.2)';
+        });
+        li.addEventListener('mouseleave', () => {
+            li.style.transform = 'translateX(0)';
+            li.style.background = 'rgba(102, 126, 234, 0.1)';
+        });
         list.appendChild(li);
         input.value = '';
+        input.focus();
     }`
                 }
             );
             
-            init = `document.getElementById('addBtn').onclick = addTask;
-document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && addTask();`;
+            init = `document.getElementById('addBtn').addEventListener('click', addTask);
+document.getElementById('taskInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') addTask();
+});
+document.getElementById('taskInput').focus();`;
         } else if (projectType.includes('calculator')) {
             functions.push(
                 {
@@ -1093,12 +1415,14 @@ document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && ad
         display.value = '0';
     } else if (value === '=') {
         try {
-            display.value = eval(display.value.replace('×', '*').replace('÷', '/').replace('−', '-'));
+            const result = eval(display.value.replace('×', '*').replace('÷', '/').replace('−', '-'));
+            display.value = result;
         } catch {
             display.value = 'Error';
+            setTimeout(() => display.value = '0', 1500);
         }
     } else {
-        if (display.value === '0') {
+        if (display.value === '0' || display.value === 'Error') {
             display.value = value;
         } else {
             display.value += value;
@@ -1108,7 +1432,11 @@ document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && ad
             );
             
             init = `document.querySelectorAll('.calc-btn').forEach(btn => {
-    btn.onclick = () => calculate(btn.dataset.value);
+    btn.addEventListener('click', () => {
+        calculate(btn.dataset.value);
+        btn.style.transform = 'scale(0.9)';
+        setTimeout(() => btn.style.transform = 'scale(1)', 100);
+    });
 });`;
         }
 
@@ -1118,29 +1446,31 @@ document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && ad
     async improveStructure(layer, currentStructure, improvement, promptAnalysis = null, stateAnalysis = null) {
         await this.delay(200);
         
-        // Use AI to make more targeted improvements
-        const completion = await websim.chat.completions.create({
-            messages: [
-                {
-                    role: "system",
-                    content: `Improve the ${layer} structure based on the analysis.
-Return the improved JSON structure. Make specific improvements based on the state analysis.`
-                },
-                {
-                    role: "user",
-                    content: `Current ${layer} structure: ${JSON.stringify(currentStructure, null, 2)}
-                    
+        try {
+            // Use AI to make more targeted improvements
+            const completion = await websim.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: `Improve the ${layer} structure based on the analysis.
+Return the improved JSON structure. Make specific improvements based on the state analysis.
+If images are needed, generate them as assets.`
+                    },
+                    {
+                        role: "user",
+                        content: `Current ${layer} structure: ${JSON.stringify(currentStructure, null, 2)}
+                        
 Project goals: ${JSON.stringify(promptAnalysis, null, 2)}
 State analysis: ${JSON.stringify(stateAnalysis, null, 2)}
 Focus for this iteration: ${improvement}`
-                }
-            ],
-            json: true
-        });
-        
-        try {
+                    }
+                ],
+                json: true
+            });
+            
             return JSON.parse(completion.content);
-        } catch {
+        } catch (error) {
+            console.error(`Error improving ${layer}:`, error);
             // Fallback to original logic if JSON parsing fails
             const improved = JSON.parse(JSON.stringify(currentStructure));
             
@@ -1148,8 +1478,9 @@ Focus for this iteration: ${improvement}`
                 const improvements = {
                     'transition': 'all 0.3s ease',
                     'transform': 'scale(1.02)',
-                    'box-shadow': '0 5px 15px rgba(0,0,0,0.1)',
-                    'border-radius': '8px'
+                    'box-shadow': '0 8px 25px rgba(0,0,0,0.1)',
+                    'border-radius': '12px',
+                    'backdrop-filter': 'blur(10px)'
                 };
                 
                 const randomStyle = improved.styles[Math.floor(Math.random() * improved.styles.length)];
@@ -1158,6 +1489,21 @@ Focus for this iteration: ${improvement}`
             }
             
             return improved;
+        }
+    }
+    
+    async generateImageAsset(description, transparent = true) {
+        try {
+            const result = await websim.imageGen({
+                prompt: description,
+                transparent: transparent,
+                aspect_ratio: "1:1"
+            });
+            
+            return result.url;
+        } catch (error) {
+            console.error('Error generating image asset:', error);
+            return null;
         }
     }
 
