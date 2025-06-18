@@ -642,20 +642,20 @@ class AIApplicationBuilder {
         } catch (error) {
             console.error('Error capturing preview screenshot:', error);
             
-            // Fallback: create a simple placeholder image using a new canvas variable
-            const fallbackCanvas = document.createElement('canvas');
-            const fallbackCtx = fallbackCanvas.getContext('2d');
-            fallbackCanvas.width = 800;
-            fallbackCanvas.height = 600;
+            // Fallback: create a simple placeholder image
+            const placeholderCanvas = document.createElement('canvas');
+            const placeholderCtx = placeholderCanvas.getContext('2d');
+            placeholderCanvas.width = 800;
+            placeholderCanvas.height = 600;
             
-            fallbackCtx.fillStyle = '#f5f5f5';
-            fallbackCtx.fillRect(0, 0, 800, 600);
-            fallbackCtx.fillStyle = '#999';
-            fallbackCtx.font = '20px Arial';
-            fallbackCtx.textAlign = 'center';
-            fallbackCtx.fillText('Preview Unavailable', 400, 300);
+            placeholderCtx.fillStyle = '#f5f5f5';
+            placeholderCtx.fillRect(0, 0, 800, 600);
+            placeholderCtx.fillStyle = '#999';
+            placeholderCtx.font = '20px Arial';
+            placeholderCtx.textAlign = 'center';
+            placeholderCtx.fillText('Preview Unavailable', 400, 300);
             
-            return fallbackCanvas.toDataURL('image/png');
+            return placeholderCanvas.toDataURL('image/png');
         }
     }
 
@@ -1075,7 +1075,7 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                                 {
                                     tag: 'img',
                                     attributes: { 
-                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3NjRCQTIiLz4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8L3N2Zz4K',
+                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM3NjRCQTIiLz4KPC9zdG9wIGZpbGw9IiM2NjZFRUEiIHN0cm9rZT0iIzY2N0VFQSIvPgo8L3N2Zz4K'
                                     alt: 'App Icon',
                                     class: 'app-icon'
                                 },
