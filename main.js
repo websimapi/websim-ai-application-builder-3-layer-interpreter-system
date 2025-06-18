@@ -1936,6 +1936,7 @@ window.addEventListener('message', function(event) {
 });
 
 // Initialize when DOM is loaded
+let app;
 document.addEventListener('DOMContentLoaded', () => {
     app = new AIApplicationBuilder();
     window.app = app; // Make it globally accessible for event handlers in HTML
