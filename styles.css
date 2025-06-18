@@ -151,6 +151,25 @@ section h2 {
     background: #e9e9e9;
 }
 
+.load-project-section {
+    margin-bottom: 25px;
+}
+
+.load-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+#projectSelector {
+    flex-grow: 1;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 14px;
+    background-color: white;
+}
+
 .file-tree {
     background: #f8f9fa;
     border-radius: 8px;

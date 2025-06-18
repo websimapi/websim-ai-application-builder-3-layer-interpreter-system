@@ -62,6 +62,10 @@ class AIApplicationBuilder {
             this.startNewProject();
         });
 
+        document.getElementById('loadProject').addEventListener('click', () => {
+            this.loadSelectedProject();
+        });
+
         document.getElementById('forceUpdate').addEventListener('click', () => {
             this.forceUpdate();
         });
@@ -778,11 +782,65 @@ class AIApplicationBuilder {
     }
 
     loadProjects() {
-        // Load any existing projects from localStorage
-        const savedProjects = this.fileSystem.loadProjects();
-        if (savedProjects.length > 0) {
-            this.addAILog(`Found ${savedProjects.length} saved project(s)`);
+        this.populateProjectSelector();
+    }
+
+    populateProjectSelector() {
+        const projects = this.fileSystem.loadProjects();
+        const selector = document.getElementById('projectSelector');
+        selector.innerHTML = '<option value="">-- Select a project --</option>'; // Reset
+
+        if (projects.length > 0) {
+            this.addAILog(`Found ${projects.length} saved project(s).`);
+            projects.forEach(project => {
+                const option = document.createElement('option');
+                option.value = project.id;
+                option.textContent = `${project.prompt.substring(0, 40)}... (id: ${project.id})`;
+                selector.appendChild(option);
+            });
         }
+    }
+    
+    loadSelectedProject() {
+        const projectId = document.getElementById('projectSelector').value;
+        if (!projectId) {
+            alert('Please select a project to load.');
+            return;
+        }
+
+        const project = this.fileSystem.getProjectById(projectId);
+        if (!project) {
+            alert('Failed to load project. It may have been deleted.');
+            this.populateProjectSelector(); // Refresh list
+            return;
+        }
+        
+        this.currentProject = project;
+
+        // Restore UI state
+        document.getElementById('userPrompt').value = this.currentProject.prompt;
+
+        this.displayJSON('html', this.currentProject.jsonStructures.html);
+        this.displayJSON('css', this.currentProject.jsonStructures.css);
+        this.displayJSON('js', this.currentProject.jsonStructures.js);
+
+        const versions = this.versionControl.getVersions(this.currentProject.id);
+        if (versions.length > 0) {
+            const latestVersion = versions[versions.length - 1];
+            this.displayGeneratedCode(latestVersion.code);
+            this.updatePreview(latestVersion.code);
+        } else {
+            // Handle case where project exists but has no saved versions
+             this.displayGeneratedCode({ html: '', css: '', js: '' });
+             this.updatePreview({ html: '<!-- No versions found for this project. -->', css: '', js: '' });
+        }
+        
+        this.updateFileStructure();
+        this.updateVersionHistory();
+        this.updateAIStatus('Project Loaded', 'Idle', 100);
+        this.setUpdateInterval(parseInt(document.getElementById('updateInterval').value) * 1000);
+
+        this.addAILog(`Project "${this.currentProject.prompt.substring(0, 30)}..." loaded successfully.`);
     }
 
     async interactWithPreview(interaction) {
@@ -936,6 +994,11 @@ class FileSystemManager {
     loadProjects() {
         const stored = localStorage.getItem(this.storageKey);
         return stored ? JSON.parse(stored) : [];
+    }
+
+    getProjectById(projectId) {
+        const projects = this.loadProjects();
+        return projects.find(p => p.id === projectId) || null;
     }
 
     deleteProject(projectId) {
