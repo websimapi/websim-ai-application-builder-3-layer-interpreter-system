@@ -436,6 +436,15 @@ class AIApplicationBuilder {
                 <script>
                     // Grant access to the websim API for generated applications
                     window.websim = window.parent.websim;
+                    // Disable alert()
+                    window.alert = function(message) {
+                        console.warn('Alert prevented:', message);
+                        window.parent.postMessage({
+                            type: 'sandbox-log',
+                            logType: 'warn',
+                            message: 'Alert prevented: ' + message
+                        }, '*');
+                    };
                 </script>
             </head>
             <body>
@@ -534,9 +543,6 @@ class AIApplicationBuilder {
             <html>
             <head>
                 <style>${code.css}</style>
-            </head>
-            <body>
-                ${code.html}
                 <script>
                     // Capture console output
                     const originalLog = console.log;
@@ -565,11 +571,23 @@ class AIApplicationBuilder {
                         originalWarn.apply(console, args);
                         postMessage('warn', args.join(' '));
                     };
+
+                    // Disable alert()
+                    window.alert = function(message) {
+                        console.warn('Alert prevented:', message);
+                        postMessage('warn', 'Alert prevented: ' + message);
+                    };
                     
                     window.onerror = function(msg, url, line, col, error) {
                         postMessage('error', \`\${msg} at line \${line}\`);
                     };
                     
+                    // The rest of the script is now in a separate tag
+                </script>
+            </head>
+            <body>
+                ${code.html}
+                <script>
                     try {
                         ${code.js}
                     } catch (error) {
