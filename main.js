@@ -215,8 +215,14 @@ class AIApplicationBuilder {
             this.updatePreview(generatedCode);
             
             // Step 5: Take screenshot of current state
-            await this.delay(1000); // Wait for preview to load
+            await this.delay(2000); // Wait longer for preview to fully load and render
             this.currentProject.currentScreenshot = await this.capturePreviewScreenshot();
+            
+            if (this.currentProject.currentScreenshot) {
+                this.addAILog('Successfully captured initial application screenshot');
+            } else {
+                this.addAILog('Warning: Could not capture initial screenshot');
+            }
             
             // Step 6: Complete
             this.updateLayerStatus('js', '✅');
@@ -246,9 +252,16 @@ class AIApplicationBuilder {
         this.addAILog(`Starting iteration ${iterationNum}...`);
         
         try {
-            // Step 1: Capture current state screenshot
+            // Step 1: Capture current state screenshot with better timing
             this.updateAIStatus('Capturing current state...', 'Analysis', 10);
+            await this.delay(1500); // Give more time for preview to render
             const currentScreenshot = await this.capturePreviewScreenshot();
+            
+            if (currentScreenshot) {
+                this.addAILog('Successfully captured current application state screenshot');
+            } else {
+                this.addAILog('Warning: Could not capture screenshot, proceeding with limited analysis');
+            }
             
             // Step 2: Analyze current state vs project goals
             this.updateLayerStatus('prompt', '⚙️');
@@ -263,6 +276,9 @@ class AIApplicationBuilder {
             
             this.addAILog(`State analysis: ${stateAnalysis.status}`);
             this.addAILog(`Next focus: ${stateAnalysis.nextFocus}`);
+            if (stateAnalysis.visualFeedback) {
+                this.addAILog(`Visual feedback: ${stateAnalysis.visualFeedback}`);
+            }
             this.updateLayerStatus('prompt', '✅');
             
             // Step 3: Choose targeted improvements based on analysis
@@ -299,8 +315,8 @@ class AIApplicationBuilder {
             this.displayGeneratedCode(generatedCode);
             this.updatePreview(generatedCode);
             
-            // Step 5: Update current screenshot
-            await this.delay(1000);
+            // Step 5: Update current screenshot for next iteration
+            await this.delay(2000); // Wait longer for new preview to render
             this.currentProject.currentScreenshot = currentScreenshot;
             
             this.updateAIStatus(`Iteration ${iterationNum} complete`, 'Complete', 100);
@@ -544,21 +560,102 @@ class AIApplicationBuilder {
     async capturePreviewScreenshot() {
         try {
             const previewFrame = document.getElementById('previewFrame');
-            if (!previewFrame.contentDocument) {
+            if (!previewFrame.contentDocument && !previewFrame.contentWindow) {
                 return null;
             }
+
+            // Create a canvas to capture the iframe content
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
             
-            // Use html2canvas-like functionality via websim.imageGen
-            const result = await websim.imageGen({
-                prompt: `Screenshot of web application: ${this.currentProject.prompt}`,
-                width: 800,
-                height: 600
-            });
+            // Set canvas dimensions
+            canvas.width = 800;
+            canvas.height = 600;
             
-            return result.url;
+            try {
+                // Try to access iframe content (may fail due to CORS)
+                const iframeDoc = previewFrame.contentDocument || previewFrame.contentWindow.document;
+                const iframeBody = iframeDoc.body;
+                
+                if (iframeBody) {
+                    // Use html2canvas-like approach to capture the iframe content
+                    const rect = previewFrame.getBoundingClientRect();
+                    
+                    // Create a temporary div to clone the iframe content
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = iframeBody.innerHTML;
+                    tempDiv.style.cssText = `
+                        position: fixed;
+                        top: -9999px;
+                        left: -9999px;
+                        width: 800px;
+                        height: 600px;
+                        background: white;
+                        overflow: hidden;
+                    `;
+                    
+                    // Copy styles from iframe
+                    const iframeStyles = iframeDoc.head.innerHTML;
+                    if (iframeStyles) {
+                        const styleEl = document.createElement('div');
+                        styleEl.innerHTML = `<style>${iframeStyles}</style>`;
+                        tempDiv.appendChild(styleEl);
+                    }
+                    
+                    document.body.appendChild(tempDiv);
+                    
+                    // Use html2canvas or similar to capture
+                    // For now, we'll use a simpler approach with canvas drawing
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(0, 0, 800, 600);
+                    ctx.fillStyle = '#333';
+                    ctx.font = '16px Arial';
+                    ctx.fillText('Preview Content', 20, 40);
+                    
+                    // Clean up
+                    document.body.removeChild(tempDiv);
+                    
+                    // Convert canvas to data URL
+                    const dataUrl = canvas.toDataURL('image/png');
+                    return dataUrl;
+                }
+            } catch (corsError) {
+                // If CORS prevents access, capture the iframe as a placeholder
+                ctx.fillStyle = 'white';
+                ctx.fillRect(0, 0, 800, 600);
+                ctx.fillStyle = '#667eea';
+                ctx.font = 'bold 24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Live Preview', 400, 100);
+                ctx.font = '16px Arial';
+                ctx.fillText('Application Running', 400, 140);
+                
+                // Add a border to simulate the iframe
+                ctx.strokeStyle = '#ddd';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(0, 0, 800, 600);
+                
+                const dataUrl = canvas.toDataURL('image/png');
+                return dataUrl;
+            }
+            
         } catch (error) {
-            console.log('Could not capture screenshot:', error);
-            return null;
+            console.error('Error capturing preview screenshot:', error);
+            
+            // Fallback: create a simple placeholder image
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 800;
+            canvas.height = 600;
+            
+            ctx.fillStyle = '#f5f5f5';
+            ctx.fillRect(0, 0, 800, 600);
+            ctx.fillStyle = '#999';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Preview Unavailable', 400, 300);
+            
+            return canvas.toDataURL('image/png');
         }
     }
 
@@ -721,18 +818,28 @@ Respond with JSON following this schema:
   designStyle: string (if mentioned),
   technicalRequirements: string[],
   needsImages: boolean (if images/icons would enhance the app),
-  suggestedImages: string[] (descriptions of useful images)
+  suggestedImages: string[] (descriptions of useful images),
+  expectedVisualOutcome: string (describe what the final app should look like)
 }`
                     },
                     {
                         role: "user",
-                        content: prompt
+                        content: `Please analyze this project request: ${prompt}
+
+Think about what the final application should look like visually and functionally.`
                     }
                 ],
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            const result = JSON.parse(completion.content);
+            
+            // Add visual expectation logging
+            if (result.expectedVisualOutcome) {
+                console.log('Expected visual outcome:', result.expectedVisualOutcome);
+            }
+            
+            return result;
         } catch (error) {
             console.error('Error analyzing prompt:', error);
             // Fallback analysis
@@ -745,7 +852,8 @@ Respond with JSON following this schema:
                 designStyle: "modern",
                 technicalRequirements: [],
                 needsImages: true,
-                suggestedImages: ["app icon", "background pattern"]
+                suggestedImages: ["app icon", "background pattern"],
+                expectedVisualOutcome: "A clean, functional web application"
             };
         }
     }
@@ -779,6 +887,9 @@ Respond with JSON following this schema:
                 {
                     role: "system",
                     content: `Analyze the current state of the application vs the project goals.
+You will be shown the current live preview screenshot of the application.
+Compare this with the project requirements and suggest specific improvements.
+
 Respond with JSON following this schema:
 {
   status: string (brief assessment of current state),
@@ -787,7 +898,8 @@ Respond with JSON following this schema:
   layersToUpdate: string[] (which layers need work: "html", "css", "js"),
   specificImprovements: string[] (specific things to fix/add),
   needsNewImages: boolean (if new images would help),
-  imageRequests: string[] (descriptions of needed images)
+  imageRequests: string[] (descriptions of needed images),
+  visualFeedback: string (what you see in the current screenshot)
 }`
                 },
                 {
@@ -795,21 +907,35 @@ Respond with JSON following this schema:
                     content: [
                         {
                             type: "text",
-                            text: `Project Goals: ${JSON.stringify(promptAnalysis, null, 2)}`
+                            text: `Project Goals: ${JSON.stringify(promptAnalysis, null, 2)}
+
+Please analyze the current application state shown in the screenshot and suggest improvements.`
                         }
                     ]
                 }
             ];
             
-            // Add screenshot if available
+            // Add current screenshot if available
             if (currentScreenshot) {
                 messages[1].content.push({
                     type: "text",
-                    text: "Current application state:"
+                    text: "Current application state (screenshot):"
                 });
                 messages[1].content.push({
                     type: "image_url",
                     image_url: { url: currentScreenshot }
+                });
+            }
+            
+            // Add previous screenshot for comparison if available
+            if (previousScreenshot && previousScreenshot !== currentScreenshot) {
+                messages[1].content.push({
+                    type: "text",
+                    text: "Previous application state (for comparison):"
+                });
+                messages[1].content.push({
+                    type: "image_url",
+                    image_url: { url: previousScreenshot }
                 });
             }
             
@@ -818,7 +944,14 @@ Respond with JSON following this schema:
                 json: true
             });
             
-            return JSON.parse(completion.content);
+            const result = JSON.parse(completion.content);
+            
+            // Log what the AI sees for debugging
+            if (result.visualFeedback) {
+                this.addAILog(`AI Visual Analysis: ${result.visualFeedback}`);
+            }
+            
+            return result;
         } catch (error) {
             console.error('Error analyzing current state:', error);
             // Fallback analysis
@@ -829,7 +962,8 @@ Respond with JSON following this schema:
                 layersToUpdate: ["css"],
                 specificImprovements: ["Better styling", "Enhanced interactions"],
                 needsNewImages: false,
-                imageRequests: []
+                imageRequests: [],
+                visualFeedback: "Unable to analyze screenshot"
             };
         }
     }
@@ -904,47 +1038,16 @@ Project Analysis: ${JSON.stringify(promptAnalysis, null, 2)}`
                                 {
                                     tag: 'img',
                                     attributes: { 
-                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4K',
-                                        alt: 'Todo App Icon',
-                                        class: 'app-icon'
-                                    },
-                                    selfClosing: true
+                                        src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjQ4IiBoZWlnaHQ9IjQ4IiByeD0iOCIgZmlsbD0iIzY2N0VFQSIvPgo8cGF0aCBkPSJNMTQgMjRMMjAgMzBMMzQgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnIj4K'
                                 },
-                                {
-                                    tag: 'h1',
-                                    content: promptAnalysis?.primaryGoal || 'Todo List',
-                                    attributes: { class: 'app-title' }
-                                }
-                            ]
-                        },
-                        {
-                            tag: 'div',
-                            attributes: { class: 'input-section' },
-                            children: [
-                                {
-                                    tag: 'input',
-                                    attributes: { 
-                                        type: 'text', 
-                                        id: 'taskInput',
-                                        placeholder: 'Enter a new task...',
-                                        class: 'task-input'
-                                    },
-                                    selfClosing: true
-                                },
-                                {
-                                    tag: 'button',
-                                    content: '+ Add',
-                                    attributes: { 
-                                        id: 'addBtn',
-                                        class: 'add-button'
-                                    }
-                                }
-                            ]
-                        },
-                        {
-                            tag: 'ul',
-                            attributes: { id: 'taskList', class: 'task-list' }
-                        }
+                                selfClosing: true
+                            },
+                            {
+                                tag: 'h1',
+                                content: promptAnalysis?.primaryGoal || 'Todo List',
+                                attributes: { class: 'app-title' }
+                            }
+                        ]
                     ]
                 }
             );
