@@ -356,6 +356,10 @@ section h2 {
     border-left: 4px solid #ddd;
 }
 
+.layer.prompt-layer {
+    border-left-color: #9c27b0;
+}
+
 .layer.html-layer {
     border-left-color: #e34c26;
 }
@@ -414,4 +418,3 @@ section h2 {
         height: 600px;
     }
 }
-

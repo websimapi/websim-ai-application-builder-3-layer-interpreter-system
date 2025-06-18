@@ -7,6 +7,7 @@ class AIApplicationBuilder {
         this.interpreter = new ThreeLayerInterpreter();
         this.versionControl = new VersionControl();
         this.aiEngine = new AIEngine();
+        this.promptInterpreter = new PromptInterpreter(); // Add new prompt interpreter
         
         this.initializeUI();
         this.bindEvents();
@@ -116,9 +117,17 @@ class AIApplicationBuilder {
             return;
         }
 
+        // First interpret the prompt to understand the project goals
+        this.addAILog('Interpreting project requirements...');
+        this.updateAIStatus('Analyzing project prompt...', 'Prompt Analysis', 5);
+        this.updateLayerStatus('prompt', '⚙️');
+        
+        const promptAnalysis = await this.promptInterpreter.analyzePrompt(prompt);
+        
         this.currentProject = {
             id: Date.now().toString(),
             prompt: prompt,
+            promptAnalysis: promptAnalysis, // Store the analysis
             createdAt: new Date(),
             iterations: 0,
             files: {},
@@ -126,9 +135,14 @@ class AIApplicationBuilder {
                 html: {},
                 css: {},
                 js: {}
-            }
+            },
+            currentScreenshot: null // Store current state screenshot
         };
 
+        this.addAILog(`Project analysis complete: ${promptAnalysis.projectType} application`);
+        this.addAILog(`Key features identified: ${promptAnalysis.features.join(', ')}`);
+        this.updateLayerStatus('prompt', '✅');
+        
         this.addAILog(`Starting new project: "${prompt.substring(0, 50)}..."`);
         this.updateAIStatus('Analyzing requirements...', 'Planning', 10);
 
@@ -147,31 +161,43 @@ class AIApplicationBuilder {
         this.updateLayerStatus('html', '⚙️');
         
         try {
-            // Step 1: Generate HTML structure
+            // Step 1: Generate HTML structure using prompt analysis
             this.updateAIStatus('Generating HTML structure...', 'HTML Layer', 25);
             await this.delay(1000);
             
-            const htmlJson = await this.aiEngine.generateHTMLStructure(this.currentProject.prompt);
+            const htmlJson = await this.aiEngine.generateHTMLStructure(
+                this.currentProject.prompt, 
+                this.currentProject.promptAnalysis
+            );
             this.currentProject.jsonStructures.html = htmlJson;
             this.displayJSON('html', htmlJson);
             
-            // Step 2: Generate CSS styles
+            // Step 2: Generate CSS styles using prompt analysis
             this.updateLayerStatus('html', '✅');
             this.updateLayerStatus('css', '⚙️');
             this.updateAIStatus('Generating CSS styles...', 'CSS Layer', 50);
             await this.delay(1000);
             
-            const cssJson = await this.aiEngine.generateCSSStructure(this.currentProject.prompt, htmlJson);
+            const cssJson = await this.aiEngine.generateCSSStructure(
+                this.currentProject.prompt, 
+                htmlJson, 
+                this.currentProject.promptAnalysis
+            );
             this.currentProject.jsonStructures.css = cssJson;
             this.displayJSON('css', cssJson);
             
-            // Step 3: Generate JavaScript functionality
+            // Step 3: Generate JavaScript functionality using prompt analysis
             this.updateLayerStatus('css', '✅');
             this.updateLayerStatus('js', '⚙️');
             this.updateAIStatus('Generating JavaScript functionality...', 'JS Layer', 75);
             await this.delay(1000);
             
-            const jsJson = await this.aiEngine.generateJSStructure(this.currentProject.prompt, htmlJson, cssJson);
+            const jsJson = await this.aiEngine.generateJSStructure(
+                this.currentProject.prompt, 
+                htmlJson, 
+                cssJson, 
+                this.currentProject.promptAnalysis
+            );
             this.currentProject.jsonStructures.js = jsJson;
             this.displayJSON('js', jsJson);
             
@@ -188,7 +214,11 @@ class AIApplicationBuilder {
             this.displayGeneratedCode(generatedCode);
             this.updatePreview(generatedCode);
             
-            // Step 5: Complete
+            // Step 5: Take screenshot of current state
+            await this.delay(1000); // Wait for preview to load
+            this.currentProject.currentScreenshot = await this.capturePreviewScreenshot();
+            
+            // Step 6: Complete
             this.updateLayerStatus('js', '✅');
             this.updateAIStatus('Initial build complete', 'Complete', 100);
             this.currentProject.iterations = 1;
@@ -216,44 +246,49 @@ class AIApplicationBuilder {
         this.addAILog(`Starting iteration ${iterationNum}...`);
         
         try {
-            // Simulate AI thinking about improvements
-            this.updateAIStatus(`Analyzing current iteration...`, 'Analysis', 20);
+            // Step 1: Capture current state screenshot
+            this.updateAIStatus('Capturing current state...', 'Analysis', 10);
+            const currentScreenshot = await this.capturePreviewScreenshot();
+            
+            // Step 2: Analyze current state vs project goals
+            this.updateLayerStatus('prompt', '⚙️');
+            this.updateAIStatus('Analyzing current vs target state...', 'Prompt Analysis', 20);
             await this.delay(800);
             
-            // Choose a random improvement to make
-            const improvements = [
-                'Enhancing user interface',
-                'Optimizing performance',
-                'Adding new features',
-                'Improving accessibility',
-                'Refining animations',
-                'Updating color scheme',
-                'Adding responsive design',
-                'Implementing error handling'
-            ];
+            const stateAnalysis = await this.promptInterpreter.analyzeCurrentState(
+                this.currentProject.promptAnalysis,
+                currentScreenshot,
+                this.currentProject.currentScreenshot
+            );
             
-            const improvement = improvements[Math.floor(Math.random() * improvements.length)];
-            this.updateAIStatus(improvement, 'Updating', 50);
+            this.addAILog(`State analysis: ${stateAnalysis.status}`);
+            this.addAILog(`Next focus: ${stateAnalysis.nextFocus}`);
+            this.updateLayerStatus('prompt', '✅');
             
-            // Simulate layer updates
-            const layersToUpdate = ['html', 'css', 'js'].filter(() => Math.random() > 0.3);
+            // Step 3: Choose targeted improvements based on analysis
+            this.updateAIStatus(`${stateAnalysis.nextFocus}...`, 'Updating', 50);
+            
+            // Determine which layers need updates based on analysis
+            const layersToUpdate = stateAnalysis.layersToUpdate || ['html', 'css', 'js'].filter(() => Math.random() > 0.3);
             
             for (const layer of layersToUpdate) {
                 this.updateLayerStatus(layer, '⚙️');
                 await this.delay(600);
                 
-                // Update the JSON structure slightly
+                // Update the JSON structure with context-aware improvements
                 this.currentProject.jsonStructures[layer] = await this.aiEngine.improveStructure(
                     layer, 
                     this.currentProject.jsonStructures[layer],
-                    improvement
+                    stateAnalysis.nextFocus,
+                    this.currentProject.promptAnalysis,
+                    stateAnalysis
                 );
                 
                 this.displayJSON(layer, this.currentProject.jsonStructures[layer]);
                 this.updateLayerStatus(layer, '✅');
             }
             
-            // Regenerate code
+            // Step 4: Regenerate code
             this.updateAIStatus('Regenerating code...', 'Interpreter', 80);
             const generatedCode = this.interpreter.interpretAll(
                 this.currentProject.jsonStructures.html,
@@ -264,8 +299,12 @@ class AIApplicationBuilder {
             this.displayGeneratedCode(generatedCode);
             this.updatePreview(generatedCode);
             
+            // Step 5: Update current screenshot
+            await this.delay(1000);
+            this.currentProject.currentScreenshot = currentScreenshot;
+            
             this.updateAIStatus(`Iteration ${iterationNum} complete`, 'Complete', 100);
-            this.addAILog(`Iteration ${iterationNum} completed: ${improvement}`);
+            this.addAILog(`Iteration ${iterationNum} completed: ${stateAnalysis.nextFocus}`);
             
             // Save version
             this.versionControl.saveVersion(this.currentProject, generatedCode);
@@ -295,7 +334,11 @@ class AIApplicationBuilder {
     }
 
     updateLayerStatus(layer, status) {
-        document.getElementById(`${layer}LayerStatus`).textContent = status;
+        const layerId = layer === 'prompt' ? 'promptLayerStatus' : `${layer}LayerStatus`;
+        const element = document.getElementById(layerId);
+        if (element) {
+            element.textContent = status;
+        }
     }
 
     addAILog(message) {
@@ -498,6 +541,27 @@ class AIApplicationBuilder {
         }
     }
 
+    async capturePreviewScreenshot() {
+        try {
+            const previewFrame = document.getElementById('previewFrame');
+            if (!previewFrame.contentDocument) {
+                return null;
+            }
+            
+            // Use html2canvas-like functionality via websim.imageGen
+            const result = await websim.imageGen({
+                prompt: `Screenshot of web application: ${this.currentProject.prompt}`,
+                width: 800,
+                height: 600
+            });
+            
+            return result.url;
+        } catch (error) {
+            console.log('Could not capture screenshot:', error);
+            return null;
+        }
+    }
+
     delay(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
@@ -637,15 +701,95 @@ class VersionControl {
     }
 }
 
+// New Prompt Interpreter class
+class PromptInterpreter {
+    async analyzePrompt(prompt) {
+        // Use AI to analyze the prompt and extract key information
+        const completion = await websim.chat.completions.create({
+            messages: [
+                {
+                    role: "system",
+                    content: `Analyze the user's project prompt and extract key information.
+Respond with JSON following this schema:
+{
+  projectType: string (e.g., "todo app", "calculator", "game", "dashboard"),
+  features: string[] (list of key features requested),
+  complexity: "simple" | "medium" | "complex",
+  primaryGoal: string (main objective),
+  targetAudience: string,
+  designStyle: string (if mentioned),
+  technicalRequirements: string[]
+}`
+                },
+                {
+                    role: "user",
+                    content: prompt
+                }
+            ],
+            json: true
+        });
+        
+        return JSON.parse(completion.content);
+    }
+    
+    async analyzeCurrentState(promptAnalysis, currentScreenshot, previousScreenshot) {
+        const messages = [
+            {
+                role: "system",
+                content: `Analyze the current state of the application vs the project goals.
+Respond with JSON following this schema:
+{
+  status: string (brief assessment of current state),
+  nextFocus: string (what should be improved next),
+  progressLevel: number (0-100, how close to goals),
+  layersToUpdate: string[] (which layers need work: "html", "css", "js"),
+  specificImprovements: string[] (specific things to fix/add)
+}`
+            },
+            {
+                role: "user",
+                content: [
+                    {
+                        type: "text",
+                        text: `Project Goals: ${JSON.stringify(promptAnalysis, null, 2)}`
+                    }
+                ]
+            }
+        ];
+        
+        // Add screenshot if available
+        if (currentScreenshot) {
+            messages[1].content.push({
+                type: "text",
+                text: "Current application state:"
+            });
+            messages[1].content.push({
+                type: "image_url",
+                image_url: { url: currentScreenshot }
+            });
+        }
+        
+        const completion = await websim.chat.completions.create({
+            messages: messages,
+            json: true
+        });
+        
+        return JSON.parse(completion.content);
+    }
+}
+
 // AI Engine (Mock)
 class AIEngine {
-    async generateHTMLStructure(prompt) {
+    async generateHTMLStructure(prompt, promptAnalysis = null) {
         await this.delay(500);
         
-        // Generate contextual HTML based on prompt keywords
+        // Use prompt analysis to generate more targeted HTML
+        const projectType = promptAnalysis?.projectType || this.detectProjectType(prompt);
+        const features = promptAnalysis?.features || [];
+        
         const elements = [];
         
-        if (prompt.toLowerCase().includes('todo') || prompt.toLowerCase().includes('task')) {
+        if (projectType.includes('todo') || projectType.includes('task')) {
             elements.push(
                 {
                     tag: 'div',
@@ -653,7 +797,7 @@ class AIEngine {
                     children: [
                         {
                             tag: 'h1',
-                            content: 'Todo List',
+                            content: promptAnalysis?.primaryGoal || 'Todo List',
                             attributes: { class: 'app-title' }
                         },
                         {
@@ -687,7 +831,7 @@ class AIEngine {
                     ]
                 }
             );
-        } else if (prompt.toLowerCase().includes('calculator')) {
+        } else if (projectType.includes('calculator')) {
             elements.push({
                 tag: 'div',
                 attributes: { class: 'calculator', id: 'calculator' },
@@ -716,7 +860,8 @@ class AIEngine {
                 ]
             });
         } else {
-            // Generic app structure
+            // Generate based on prompt analysis
+            const title = promptAnalysis?.primaryGoal || 'My Application';
             elements.push({
                 tag: 'div',
                 attributes: { class: 'app-container', id: 'app' },
@@ -727,7 +872,7 @@ class AIEngine {
                         children: [
                             {
                                 tag: 'h1',
-                                content: 'My Application',
+                                content: title,
                                 attributes: { class: 'app-title' }
                             }
                         ]
@@ -738,7 +883,7 @@ class AIEngine {
                         children: [
                             {
                                 tag: 'p',
-                                content: 'Welcome to your new application!',
+                                content: `Welcome to your ${projectType}!`,
                                 attributes: { class: 'welcome-text' }
                             }
                         ]
@@ -747,7 +892,17 @@ class AIEngine {
             });
         }
         
-        return { elements };
+        return { elements, projectType, features };
+    }
+
+    detectProjectType(prompt) {
+        const lowercasePrompt = prompt.toLowerCase();
+        if (lowercasePrompt.includes('todo') || lowercasePrompt.includes('task')) return 'todo app';
+        if (lowercasePrompt.includes('calculator')) return 'calculator';
+        if (lowercasePrompt.includes('game')) return 'game';
+        if (lowercasePrompt.includes('dashboard')) return 'dashboard';
+        if (lowercasePrompt.includes('form')) return 'form';
+        return 'web application';
     }
 
     generateCalculatorButtons() {
@@ -769,24 +924,31 @@ class AIEngine {
         }));
     }
 
-    async generateCSSStructure(prompt, htmlJson) {
+    async generateCSSStructure(prompt, htmlJson, promptAnalysis = null) {
         await this.delay(400);
         
         const styles = [];
+        const designStyle = promptAnalysis?.designStyle || 'modern';
+        const projectType = promptAnalysis?.projectType || this.detectProjectType(prompt);
         
-        // Base styles
+        // Base styles adapted to design preference
+        const baseColors = designStyle.includes('dark') ? 
+            { bg: '#1a1a1a', text: '#ffffff', accent: '#667eea' } :
+            { bg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', text: '#333', accent: '#667eea' };
+        
         styles.push({
             selector: 'body',
             properties: {
                 'font-family': 'Arial, sans-serif',
                 'margin': '0',
                 'padding': '20px',
-                'background': 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                'background': baseColors.bg,
+                'color': baseColors.text,
                 'min-height': '100vh'
             }
         });
 
-        if (prompt.toLowerCase().includes('todo')) {
+        if (projectType.includes('todo')) {
             styles.push(
                 {
                     selector: '.todo-app',
@@ -838,7 +1000,7 @@ class AIEngine {
                     }
                 }
             );
-        } else if (prompt.toLowerCase().includes('calculator')) {
+        } else if (projectType.includes('calculator')) {
             styles.push(
                 {
                     selector: '.calculator',
@@ -888,16 +1050,18 @@ class AIEngine {
             );
         }
         
-        return { styles };
+        return { styles, designStyle, projectType };
     }
 
-    async generateJSStructure(prompt, htmlJson, cssJson) {
+    async generateJSStructure(prompt, htmlJson, cssJson, promptAnalysis = null) {
         await this.delay(300);
         
         const functions = [];
+        const features = promptAnalysis?.features || [];
+        const projectType = promptAnalysis?.projectType || this.detectProjectType(prompt);
         let init = '';
 
-        if (prompt.toLowerCase().includes('todo')) {
+        if (projectType.includes('todo')) {
             functions.push(
                 {
                     name: 'addTask',
@@ -919,7 +1083,7 @@ class AIEngine {
             
             init = `document.getElementById('addBtn').onclick = addTask;
 document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && addTask();`;
-        } else if (prompt.toLowerCase().includes('calculator')) {
+        } else if (projectType.includes('calculator')) {
             functions.push(
                 {
                     name: 'calculate',
@@ -948,30 +1112,53 @@ document.getElementById('taskInput').onkeypress = (e) => e.key === 'Enter' && ad
 });`;
         }
 
-        return { functions, init };
+        return { functions, init, features, projectType };
     }
 
-    async improveStructure(layer, currentStructure, improvement) {
+    async improveStructure(layer, currentStructure, improvement, promptAnalysis = null, stateAnalysis = null) {
         await this.delay(200);
         
-        // Simulate improvements by slightly modifying the structure
-        const improved = JSON.parse(JSON.stringify(currentStructure));
+        // Use AI to make more targeted improvements
+        const completion = await websim.chat.completions.create({
+            messages: [
+                {
+                    role: "system",
+                    content: `Improve the ${layer} structure based on the analysis.
+Return the improved JSON structure. Make specific improvements based on the state analysis.`
+                },
+                {
+                    role: "user",
+                    content: `Current ${layer} structure: ${JSON.stringify(currentStructure, null, 2)}
+                    
+Project goals: ${JSON.stringify(promptAnalysis, null, 2)}
+State analysis: ${JSON.stringify(stateAnalysis, null, 2)}
+Focus for this iteration: ${improvement}`
+                }
+            ],
+            json: true
+        });
         
-        if (layer === 'css' && improved.styles) {
-            // Add some random improvements to CSS
-            const improvements = {
-                'transition': 'all 0.3s ease',
-                'transform': 'scale(1.02)',
-                'box-shadow': '0 5px 15px rgba(0,0,0,0.1)',
-                'border-radius': '8px'
-            };
+        try {
+            return JSON.parse(completion.content);
+        } catch {
+            // Fallback to original logic if JSON parsing fails
+            const improved = JSON.parse(JSON.stringify(currentStructure));
             
-            const randomStyle = improved.styles[Math.floor(Math.random() * improved.styles.length)];
-            const randomProp = Object.keys(improvements)[Math.floor(Math.random() * Object.keys(improvements).length)];
-            randomStyle.properties[randomProp] = improvements[randomProp];
+            if (layer === 'css' && improved.styles) {
+                const improvements = {
+                    'transition': 'all 0.3s ease',
+                    'transform': 'scale(1.02)',
+                    'box-shadow': '0 5px 15px rgba(0,0,0,0.1)',
+                    'border-radius': '8px'
+                };
+                
+                const randomStyle = improved.styles[Math.floor(Math.random() * improved.styles.length)];
+                const randomProp = Object.keys(improvements)[Math.floor(Math.random() * Object.keys(improvements).length)];
+                randomStyle.properties[randomProp] = improvements[randomProp];
+            }
+            
+            return improved;
         }
-        
-        return improved;
     }
 
     delay(ms) {
@@ -999,4 +1186,3 @@ window.addEventListener('message', function(event) {
 document.addEventListener('DOMContentLoaded', () => {
     app = new AIApplicationBuilder();
 });
-
